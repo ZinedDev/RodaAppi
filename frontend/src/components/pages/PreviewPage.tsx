@@ -37,7 +37,6 @@ export default function PreviewPage({countries}: PreviewProps) {
 
     useEffect(() => {
         if (!activeModal?.event) {
-            setPartOfSeries(null);
             return;
         }
 
@@ -47,7 +46,10 @@ export default function PreviewPage({countries}: PreviewProps) {
     const bIsLoggedIn = Boolean(user);
     const bIsOnDashboard = window.location.pathname === "/loggedin";
 
-    const closeModal = () => setActiveModal(null);
+    const closeModal = () => {
+        setActiveModal(null);
+        setPartOfSeries(null);
+    };
 
     return (
         <div className={"relative min-h-screen max-h-full max-w-full mt-10 mb-10 px-20 max-sm:px-5 no-scrollbar"}>
@@ -55,7 +57,7 @@ export default function PreviewPage({countries}: PreviewProps) {
                 <div
                     className={"absolute scale-130 z-1 left-1/2 -translate-x-1/2 -translate-y-7 h-10 w-10 flex flex-row items-center justify-center text-white cursor-pointer"}>
                     <IconButton buttonId={"dashboardButton"} title={"Dashboard"} icon={bIsOnDashboard ? DashboardFillIcon : DashboardLineIcon} onClick={bIsOnDashboard ? () => nav("/") : () => nav("/loggedin")}/>
-                    <IconButton buttonId={"addButton"} title={"Add Event"} icon={AddIcon} onClick={() => setActiveModal({type: 'CREATE', event: null})}/>
+                    <IconButton buttonId={"addButton"} title={"Add Event"} icon={AddIcon} onClick={() => { setPartOfSeries(null); setActiveModal({type: 'CREATE', event: null}); }}/>
                     <IconButton buttonId={"bookMarkButton"} title={"show Bookmarks"} icon={filters.bookmarkedOnly ? BookmarkFillIcon : BookmarkLineIcon} onClick={() => updateFilter("bookmarkedOnly", !filters.bookmarkedOnly)}/>
                 </div>
             )}

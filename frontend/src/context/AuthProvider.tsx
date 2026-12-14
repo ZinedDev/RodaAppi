@@ -1,13 +1,14 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import type { AppUserType } from '../types/AppUser.ts';
-import { login as authLogin, logout as authLogout } from '../utility/Auth.ts';
+import { fetchLoginProviders, login as authLogin, logout as authLogout, type LoginProvider } from '../utility/Auth.ts';
 import { AuthContext } from './AuthContext.ts';
 
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<AppUserType>(null);
     const [loading, setLoading] = useState(true);
+    const [providers, setProviders] = useState<LoginProvider[]>([]);
 
     const loadUser = async () => {
         try {
@@ -27,14 +28,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // Run the initial auth check once when the provider is mounted.
     useEffect(() => {
         loadUser();
+        fetchLoginProviders().then(setProviders);
     }, []);
 
     // Helper functions mapped to existing utility logic
-    const login = () => authLogin();
+    const login = (providerId: string) => authLogin(providerId);
     const logout = () => authLogout();
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, logout, refreshUser: loadUser }}>
+        <AuthContext.Provider value={{ user, loading, providers, login, logout, refreshUser: loadUser }}>
             {children}
         </AuthContext.Provider>
     );

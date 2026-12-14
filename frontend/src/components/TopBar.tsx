@@ -4,6 +4,7 @@ import {useAuth} from "../context/AuthContext.ts";
 import "../index.css"
 import { motion, AnimatePresence } from "framer-motion";
 import {useNavigate} from "react-router-dom";
+import {useState} from "react";
 import {useFilters} from "../context/FilterContext.ts";
 import IconButton from "./buttons/IconButton.tsx";
 import {
@@ -18,7 +19,8 @@ type TopBarProps = {
 };
 
 export default function TopBar({ countries }: Readonly<TopBarProps>) {
-    const { login, logout, user } = useAuth();
+    const { login, logout, user, providers } = useAuth();
+    const [loginMenuOpen, setLoginMenuOpen] = useState(false);
     const { filtersOpen, setFiltersOpen } = useFilters();
     const nav = useNavigate();
 
@@ -26,6 +28,19 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
 
     function goTo(path: string) {
         nav(path);
+    }
+
+    function handleUserButton() {
+        if (bIsLoggedIn) {
+            logout();
+            return;
+        }
+        // genau ein Anbieter: direkt dorthin; sonst Auswahl bzw. Hinweis anzeigen
+        if (providers.length === 1) {
+            login(providers[0].id);
+            return;
+        }
+        setLoginMenuOpen((open) => !open);
     }
 
     return (
@@ -44,8 +59,29 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
                         {/*<Navbar />*/}
                         <IconButton buttonId={"tb-filters-btn"} title={"Filters"} icon={filtersOpen ? FilterFillIcon : FilterLineIcon} onClick={() => setFiltersOpen((v) => !v)}/>
                     </div>
-                    <div>
-                        <IconButton buttonId="tb-login-btn" title={bIsLoggedIn ? "Logout" : "Login"} icon={bIsLoggedIn ? UserFillIcon : UserLineIcon} onClick={bIsLoggedIn ? logout : login} />
+                    <div className="relative">
+                        <IconButton buttonId="tb-login-btn" title={bIsLoggedIn ? "Logout" : "Login"} icon={bIsLoggedIn ? UserFillIcon : UserLineIcon} onClick={handleUserButton} />
+                        {!bIsLoggedIn && loginMenuOpen && (
+                            <div
+                                id="tb-login-menu"
+                                className="absolute right-0 mt-2 z-10 w-56 rounded-lg border border-zinc-500 bg-zinc-800 p-2 text-sm text-zinc-200 shadow-lg"
+                            >
+                                {providers.length === 0 ? (
+                                    <p className="px-2 py-1">Login is not set up on this server yet.</p>
+                                ) : (
+                                    providers.map((provider) => (
+                                        <button
+                                            key={provider.id}
+                                            type="button"
+                                            onClick={() => login(provider.id)}
+                                            className="block w-full rounded-md px-2 py-2 text-left hover:cursor-pointer hover:bg-zinc-700"
+                                        >
+                                            Continue with {provider.name}
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
                 <AnimatePresence>

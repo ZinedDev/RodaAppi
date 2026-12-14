@@ -9,33 +9,29 @@ interface ToggleProps {
 }
 
 export default function Toggle({children}: ToggleProps) {
-    const [darkTheme, setDarkTheme] = useState(false);
+    // Startwert: gespeicherte Wahl, sonst die Einstellung des Geräts
+    const [darkTheme, setDarkTheme] = useState<boolean>(() => {
+        const savedTheme = localStorage.getItem("darkTheme");
+        if (savedTheme === null) {
+            return globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
+        }
+        try {
+            return JSON.parse(savedTheme) === true;
+        } catch {
+            return false;
+        }
+    });
     const mainRef = useRef<HTMLElement>(null);
 
-    const applyTheme = (isDark: boolean) => {
-        if (!mainRef.current) return;
-
-        mainRef.current.classList.toggle("dark", isDark);
-        setDarkTheme(isDark);
-        localStorage.setItem("darkTheme", JSON.stringify(isDark));
-    };
-
     const toggleTheme = () => {
-        applyTheme(!darkTheme);
+        setDarkTheme((isDark) => !isDark);
     };
 
+    // Theme auf die Seite anwenden und merken
     useEffect(() => {
-        const savedTheme = localStorage.getItem("darkTheme");
-        const systemTheme = typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
-
-        if (savedTheme === undefined || savedTheme === null) {
-            applyTheme(systemTheme);
-            return;
-        }
-
-        applyTheme(JSON.parse(savedTheme));
-
-    }, []);
+        mainRef.current?.classList.toggle("dark", darkTheme);
+        localStorage.setItem("darkTheme", JSON.stringify(darkTheme));
+    }, [darkTheme]);
 
     return (
         <main ref={mainRef}>

@@ -1,11 +1,34 @@
 import axios from "axios";
 
-export function login() {
-    const host: string =
-        globalThis.location.host === "localhost:5173"
-            ? "http://localhost:8080"
-            : globalThis.location.origin;
-    window.open(host + "/oauth2/authorization/github", "_self");
+export type LoginProvider = {
+    id: string;    // z. B. "google" oder "github"
+    name: string;  // Anzeigename, z. B. "Google"
+};
+
+// Lokal laufen Frontend (5173) und Backend (8080) getrennt, online unter derselben Adresse
+function backendOrigin(): string {
+    return globalThis.location.host === "localhost:5173"
+        ? "http://localhost:8080"
+        : globalThis.location.origin;
+}
+
+// Welche Login-Anbieter auf dem Server eingerichtet sind
+export async function fetchLoginProviders(): Promise<LoginProvider[]> {
+    try {
+        const response = await axios.get<LoginProvider[]>("/api/auth/providers");
+        return Array.isArray(response.data) ? response.data : [];
+    } catch (error) {
+        console.log(error + " could not load login providers");
+        return [];
+    }
+}
+
+export function login(providerId: string) {
+    // nur einfache Anbieter-Kennungen zulassen, damit keine fremde Adresse entstehen kann
+    if (!/^[a-z0-9-]+$/.test(providerId)) {
+        return;
+    }
+    globalThis.location.assign(backendOrigin() + "/oauth2/authorization/" + providerId);
 }
 
 // Logout per POST mit CSRF-Token (Axios schickt das XSRF-TOKEN-Cookie automatisch als Header mit)
