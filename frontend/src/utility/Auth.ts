@@ -5,6 +5,9 @@ export type LoginProvider = {
     name: string;  // Anzeigename, z. B. "Google"
 };
 
+// Vorschau-Modus ohne Server (npm run build:demo): Login und Logout werden nur nachgespielt
+export const isDemo = import.meta.env.VITE_DEMO === "true";
+
 // Lokal laufen Frontend (5173) und Backend (8080) getrennt, online unter derselben Adresse
 function backendOrigin(): string {
     return globalThis.location.host === "localhost:5173"
@@ -23,9 +26,13 @@ export async function fetchLoginProviders(): Promise<LoginProvider[]> {
     }
 }
 
-export function login(providerId: string) {
+export async function login(providerId: string) {
     // nur einfache Anbieter-Kennungen zulassen, damit keine fremde Adresse entstehen kann
     if (!/^[a-z0-9-]+$/.test(providerId)) {
+        return;
+    }
+    if (isDemo) {
+        await axios.post("/api/demo/login");
         return;
     }
     globalThis.location.assign(backendOrigin() + "/oauth2/authorization/" + providerId);
@@ -36,6 +43,8 @@ export async function logout() {
     try {
         await axios.post("/api/auth/logout");
     } finally {
-        globalThis.location.assign("/");
+        if (!isDemo) {
+            globalThis.location.assign("/");
+        }
     }
 }

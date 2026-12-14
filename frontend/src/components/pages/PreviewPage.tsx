@@ -13,7 +13,7 @@ import type {CountryData} from "../../types/GeoData.ts";
 import {AnimatePresence, motion} from "framer-motion";
 import IconButton from "../buttons/IconButton.tsx";
 import {AddIcon, DashboardFillIcon, DashboardLineIcon, BookmarkFillIcon, BookmarkLineIcon} from "../../assets/Icons.tsx";
-import {useNavigate} from "react-router-dom";
+import {useLocation, useNavigate} from "react-router-dom";
 
 type ActiveModal =
     | { type: 'DETAILS'; event: CapoEventType }
@@ -31,6 +31,7 @@ export default function PreviewPage({countries}: PreviewProps) {
     const {events, refreshEvents, loading} = useEvents();
     const {filters, updateFilter} = useFilters();
     const nav = useNavigate();
+    const location = useLocation();
 
     const [activeModal, setActiveModal] = useState<ActiveModal>(null);
     const [partOfSeries, setPartOfSeries] = useState<PartOfSeriesDto>(null);
@@ -44,7 +45,7 @@ export default function PreviewPage({countries}: PreviewProps) {
     }, [activeModal?.event])
 
     const bIsLoggedIn = Boolean(user);
-    const bIsOnDashboard = window.location.pathname === "/loggedin";
+    const bIsOnDashboard = location.pathname === "/loggedin";
 
     const closeModal = () => {
         setActiveModal(null);

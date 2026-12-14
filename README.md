@@ -27,6 +27,11 @@ npm run dev
 Ohne weitere Einstellungen läuft alles außer dem Login. Für den Login braucht das Backend
 die Zugangsdaten eines Anbieters als Umgebungsvariablen (in IntelliJ: Run Configuration > Environment variables).
 
+### Vorschau ohne Server
+
+`npm run build:demo` im Ordner `frontend` baut eine Vorschau nach `frontend/dist-demo`. Sie läuft ganz ohne Backend
+mit Beispiel-Daten, der Login wird nur nachgespielt und nichts wird gespeichert. Gedacht zum Anschauen und für die Arbeit an der Optik.
+
 ## Einstellungen (Umgebungsvariablen)
 
 Geheime Werte stehen nie im Code. Die App liest sie beim Start aus der Umgebung.

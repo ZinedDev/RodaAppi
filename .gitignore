@@ -18,3 +18,4 @@ backend/.mvn
 /frontend/*.local
 #Frontend im Backend (entsteht nur beim Docker-Build)
 /backend/src/main/resources/static
+/frontend/dist-demo

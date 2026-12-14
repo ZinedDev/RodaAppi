@@ -11,15 +11,16 @@ interface ToggleProps {
 export default function Toggle({children}: ToggleProps) {
     // Startwert: gespeicherte Wahl, sonst die Einstellung des Geräts
     const [darkTheme, setDarkTheme] = useState<boolean>(() => {
-        const savedTheme = localStorage.getItem("darkTheme");
-        if (savedTheme === null) {
-            return globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
-        }
+        // localStorage kann gesperrt sein (z. B. privater Modus); dann zählt nur die Einstellung des Geräts
         try {
-            return JSON.parse(savedTheme) === true;
+            const savedTheme = localStorage.getItem("darkTheme");
+            if (savedTheme !== null) {
+                return JSON.parse(savedTheme) === true;
+            }
         } catch {
-            return false;
+            // nichts gespeichert oder nicht lesbar
         }
+        return globalThis.matchMedia("(prefers-color-scheme: dark)").matches;
     });
     const mainRef = useRef<HTMLElement>(null);
 
@@ -30,7 +31,11 @@ export default function Toggle({children}: ToggleProps) {
     // Theme auf die Seite anwenden und merken
     useEffect(() => {
         mainRef.current?.classList.toggle("dark", darkTheme);
-        localStorage.setItem("darkTheme", JSON.stringify(darkTheme));
+        try {
+            localStorage.setItem("darkTheme", JSON.stringify(darkTheme));
+        } catch {
+            // Merken ist nicht möglich, das Theme gilt trotzdem für diesen Besuch
+        }
     }, [darkTheme]);
 
     return (

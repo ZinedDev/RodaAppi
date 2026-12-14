@@ -1,7 +1,7 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import type { AppUserType } from '../types/AppUser.ts';
-import { fetchLoginProviders, login as authLogin, logout as authLogout, type LoginProvider } from '../utility/Auth.ts';
+import { fetchLoginProviders, isDemo, login as authLogin, logout as authLogout, type LoginProvider } from '../utility/Auth.ts';
 import { AuthContext } from './AuthContext.ts';
 
 
@@ -32,8 +32,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, []);
 
     // Helper functions mapped to existing utility logic
-    const login = (providerId: string) => authLogin(providerId);
-    const logout = () => authLogout();
+    // Normal lädt der Browser nach Login/Logout die Seite neu; nur in der Vorschau wird der Nutzer direkt neu abgefragt
+    const login = (providerId: string) => {
+        authLogin(providerId).then(() => { if (isDemo) loadUser(); });
+    };
+    const logout = () => {
+        authLogout().then(() => { if (isDemo) loadUser(); });
+    };
 
     return (
         <AuthContext.Provider value={{ user, loading, providers, login, logout, refreshUser: loadUser }}>
