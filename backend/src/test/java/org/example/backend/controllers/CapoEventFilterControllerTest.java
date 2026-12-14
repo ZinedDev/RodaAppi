@@ -1,25 +1,27 @@
 package org.example.backend.controllers;
 
-import org.example.backend.data.LocationData;
 import org.example.backend.enums.CapoEventEnumType;
-import org.example.backend.enums.RepetitionRhythmEnumType;
-import org.example.backend.models.CapoEvent;
+import org.example.backend.models.BookmarkContainer;
+import org.example.backend.repositories.BookmarkContainerRepository;
 import org.example.backend.repositories.CapoEventRepository;
-import org.junit.jupiter.api.AfterEach;
+import org.example.backend.testsupport.TestEvents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
-import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.example.backend.testsupport.TestEvents.inDays;
+import static org.example.backend.testsupport.TestLogin.asUser;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -27,216 +29,107 @@ class CapoEventFilterControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
-
     @Autowired
     private CapoEventRepository capoEventRepo;
-
-    private final CapoEvent e1 = new CapoEvent(
-            "1",
-            "u1",
-            "s1",
-            0,
-            "chiko",
-            "Roda Hamburg",
-            "Desc",
-            "thumb",
-            new LocationData("Germany", "Hamburg", "Hamburg", "Street", "1", ""),
-            LocalDateTime.of(2026, 3, 10, 19, 0),
-            LocalDateTime.of(2026, 3, 10, 21, 0),
-            CapoEventEnumType.RODA,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,1,1,0,0,0)
-    );
-
-    private final CapoEvent e2 = new CapoEvent(
-            "2",
-            "u2",
-            "s2",
-            0,
-            "alice",
-            "Workshop Berlin",
-            "Desc",
-            "thumb",
-            new LocationData("Germany", "Berlin", "Berlin", "Street", "2", ""),
-            LocalDateTime.of(2026, 2, 5, 18, 0),
-            LocalDateTime.of(2026, 2, 5, 20, 0),
-            CapoEventEnumType.WORKSHOP,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,1,1,0,0,0)
-
-    );
-
-    private final CapoEvent e3 = new CapoEvent(
-            "3",
-            "u3",
-            "s3",
-            0,
-            "bob",
-            "Roda Miami",
-            "Desc",
-            "thumb",
-            new LocationData("USA", "Florida", "Miami", "Street", "3", ""),
-            LocalDateTime.of(2026, 4, 1, 19, 0),
-            LocalDateTime.of(2026, 4, 1, 21, 0),
-            CapoEventEnumType.RODA,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,1,1,0,0,0)
-    );
+    @Autowired
+    private BookmarkContainerRepository bookmarkRepo;
 
     @BeforeEach
-    void beforeEach() {
-        capoEventRepo.saveAll(List.of(e1, e2, e3));
-    }
-
-    @AfterEach
-    void afterEach() {
+    void setUp() {
         capoEventRepo.deleteAll();
+        bookmarkRepo.deleteAll();
+
+        capoEventRepo.save(TestEvents.roda("soon", "u1", "Soon", inDays(2)));
+        capoEventRepo.save(TestEvents.roda("series", "u1", "Weekly", inDays(-10), inDays(5), inDays(12), inDays(40)));
+        capoEventRepo.save(TestEvents.workshop("workshop", "u2", "Workshop", inDays(20), inDays(22)));
+        capoEventRepo.save(TestEvents.roda("lisbon", "u2", "Lisboa", inDays(8)).withLocationData(TestEvents.LISBON));
+        // Workshop von gestern: vorbei, wird aber erst 24 Stunden später gelöscht
+        capoEventRepo.save(TestEvents.workshop("justOver", "u2", "Just over", inDays(-1), null));
+        capoEventRepo.save(TestEvents.roda("expired", "u2", "Expired", inDays(-5)));
+    }
+
+    private ResultActions search(String json) throws Exception {
+        return mockMvc.perform(post("/api/capoevent/filters/search").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isOk());
+    }
+
+    private static String day(int days) {
+        return "\"" + inDays(days) + "T00:00:00\"";
     }
 
     @Test
-    @WithMockUser
-    void search_shouldReturnAll_whenNoFiltersProvided() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "country": null,
-                                  "state": null,
-                                  "city": null,
-                                  "eventType": null,
-                                  "startsAfter": null,
-                                  "startsBefore": null,
-                                  "upcomingOnly": false
-                                }
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3));
+    void defaultSearch_sortsByNextDate_keepsJustFinishedGreyedOut_andHidesExpired() throws Exception {
+        search("{\"upcomingDays\": 365}")
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[0].id").value("justOver"))
+                .andExpect(jsonPath("$[0].over").value(true))
+                .andExpect(jsonPath("$[1].id").value("soon"))
+                .andExpect(jsonPath("$[2].id").value("series"))
+                .andExpect(jsonPath("$[2].nextDate").value(inDays(5).toString()))
+                .andExpect(jsonPath("$[3].id").value("lisbon"))
+                .andExpect(jsonPath("$[4].id").value("workshop"));
     }
 
     @Test
-    @WithMockUser
-    void search_shouldFilterByCountryStateCity_andEventType() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "country": "Germany",
-                                  "state": "Hamburg",
-                                  "city": "Hamburg",
-                                  "eventType": "RODA",
-                                  "startsAfter": null,
-                                  "startsBefore": null,
-                                  "upcomingOnly": false
-                                }
-                                """))
-                .andExpect(status().isOk())
+    void search_withoutAnyFilter_stillHidesExpiredEvents() throws Exception {
+        search("{}").andExpect(jsonPath("$.length()").value(5));
+    }
+
+    @Test
+    void search_byDateRange_findsSeriesByAnyOfItsDates() throws Exception {
+        search("{\"startsAfter\": " + day(10) + ", \"startsBefore\": " + day(14) + "}")
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value("1"))
-                .andExpect(jsonPath("$[0].locationData.city").value("Hamburg"))
-                .andExpect(jsonPath("$[0].eventType").value("RODA"));
+                .andExpect(jsonPath("$[0].id").value("series"));
     }
 
     @Test
-    @WithMockUser
-    void search_shouldFilterByStartsAfter_andStartsBefore() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "country": null,
-                                  "state": null,
-                                  "city": null,
-                                  "eventType": null,
-                                  "startsAfter": "2026-03-01T00:00:00",
-                                  "startsBefore": "2026-03-31T23:59:59",
-                                  "upcomingOnly": false
-                                }
-                                """))
-                .andExpect(status().isOk())
+    void search_byDateRange_findsWorkshopThatIsRunningInThatRange() throws Exception {
+        // der Workshop beginnt an Tag 20 und geht bis Tag 22
+        search("{\"startsAfter\": " + day(21) + ", \"startsBefore\": " + day(30) + "}")
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value("1"));
+                .andExpect(jsonPath("$[0].id").value("workshop"));
     }
 
     @Test
-    @WithMockUser
-    void search_shouldReturnBadRequest_whenStartsBeforeIsBeforeStartsAfter() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "country": null,
-                                  "state": null,
-                                  "city": null,
-                                  "eventType": null,
-                                  "startsAfter": "2026-03-10T00:00:00",
-                                  "startsBefore": "2026-03-01T00:00:00",
-                                  "upcomingOnly": false
-                                }
-                                """))
+    void search_byPlaceAndType() throws Exception {
+        search("{\"country\": \"Portugal\"}")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("lisbon"));
+
+        search("{\"eventType\": \"" + CapoEventEnumType.WORKSHOP + "\"}")
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].id").value("workshop"));
+    }
+
+    @Test
+    void search_withEndBeforeStart_isRejected() throws Exception {
+        mockMvc.perform(post("/api/capoevent/filters/search").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startsAfter\": " + day(10) + ", \"startsBefore\": " + day(5) + "}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    @WithMockUser
-    void search_upcomingOnly_shouldNotOverrideStartsAfter_ifStartsAfterIsInFuture() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "country": null,
-                                  "state": null,
-                                  "city": null,
-                                  "eventType": null,
-                                  "startsAfter": "2099-01-01T00:00:00",
-                                  "startsBefore": null,
-                                  "upcomingOnly": false
-                                }
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(content().json("[]"));
+    void search_dashboardAndBookmarks_areOnlyForTheLoggedInUser() throws Exception {
+        bookmarkRepo.save(new BookmarkContainer("u1", new ArrayList<>(List.of("lisbon", "expired"))));
+
+        search("{\"isDashboardContent\": true}").andExpect(jsonPath("$.length()").value(0));
+        search("{\"bookmarkedOnly\": true}").andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(post("/api/capoevent/filters/search").with(asUser("u1"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isDashboardContent\": true}"))
+                .andExpect(jsonPath("$.length()").value(2));
+
+        mockMvc.perform(post("/api/capoevent/filters/search").with(asUser("u1"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"bookmarkedOnly\": true}"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("lisbon"));
     }
 
     @Test
-    @WithMockUser
-    void search_shouldFilterByEventTypeOnly() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                            {
-                              "country": null,
-                              "state": null,
-                              "city": null,
-                              "eventType": "RODA",
-                              "startsAfter": null,
-                              "startsBefore": null,
-                              "upcomingOnly": false
-                            }
-                            """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].eventType").value("RODA"))
-                .andExpect(jsonPath("$[1].eventType").value("RODA"));
-    }
-
-    @Test
-    @WithMockUser
-    void search_shouldFilterByCountryOnly() throws Exception {
-        mockMvc.perform(post("/api/capoevent/filters/search")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                            {
-                              "country": "Germany",
-                              "state": null,
-                              "city": null,
-                              "eventType": null,
-                              "startsAfter": null,
-                              "startsBefore": null,
-                              "upcomingOnly": false
-                            }
-                            """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].locationData.country").value("Germany"))
-                .andExpect(jsonPath("$[1].locationData.country").value("Germany"));
+    void search_respectsLimit() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            capoEventRepo.save(TestEvents.roda("more" + i, "u3", "More " + i, inDays(60 + i)));
+        }
+        search("{\"limit\": 10}").andExpect(jsonPath("$.length()").value(10));
     }
 }

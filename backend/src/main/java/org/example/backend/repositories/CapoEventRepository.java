@@ -4,40 +4,27 @@ import org.example.backend.models.CapoEvent;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface CapoEventRepository extends MongoRepository<CapoEvent,String> {
+public interface CapoEventRepository extends MongoRepository<CapoEvent, String> {
 
     List<CapoEvent> findAllByCreatorId(String creatorId);
 
-    // zählt neu angelegte Events bzw. Serien (occurrenceIndex 0) eines Nutzers seit einem Zeitpunkt
-    long countByCreatorIdAndOccurrenceIndexAndCreatedAtAfter(String creatorId, int occurrenceIndex, LocalDateTime since);
-
-    boolean existsByIdNotAndCreatorIdAndEventStartAndLocationDataCountryAndLocationDataStateAndLocationDataCityAndLocationDataStreet(
-            String excludedId,
-            String creatorId,
-            LocalDateTime eventStart,
-            String country,
-            String state,
-            String city,
-            String street
-    );
+    // zählt neu angelegte Events eines Nutzers seit einem Zeitpunkt (Tages-Limit)
+    long countByCreatorIdAndCreatedAtAfter(String creatorId, LocalDateTime since);
 
     Optional<CapoEvent> findByIdAndCreatorId(String id, String creatorId);
 
-    List<CapoEvent> findAllBySeriesId(String seriesId);
-    List<CapoEvent> findAllBySeriesIdAndOccurrenceIndexIsLessThanEqual(String seriesId, int occurrenceIndex);
-    List<CapoEvent> findAllBySeriesIdAndOccurrenceIndexIsGreaterThanEqual(String seriesId, int occurrenceIndex);
+    // alle Events, die noch nicht abgelaufen sind
+    List<CapoEvent> findAllByExpiresAtAfter(LocalDateTime now);
 
-    boolean existsBySeriesIdAndIdNot(String seriesId, String excludeEventId);
-    boolean existsBySeriesIdAndOccurrenceIndexIsLessThan(String seriesId, int occurrenceIndex);
-    boolean existsBySeriesIdAndOccurrenceIndexIsGreaterThan(String seriesId, int occurrenceIndex);
+    // abgelaufene Events (zum Löschen)
+    List<CapoEvent> findAllByExpiresAtLessThanEqual(LocalDateTime now);
 
-    void deleteByIdAndCreatorId(String id, String creatorId);
-    void deleteAllBySeriesId(String seriesId);
-    void deleteAllBySeriesIdAndOccurrenceIndexIsLessThanEqual(String seriesId, int occurrenceIndex);
-    void deleteAllBySeriesIdAndOccurrenceIndexIsGreaterThanEqual(String seriesId, int occurrenceIndex);
+    // Events, in deren Terminliste mindestens ein Termin vor dem Datum liegt (Kandidaten zum Streichen)
+    List<CapoEvent> findAllByDatesLessThan(LocalDate date);
 }

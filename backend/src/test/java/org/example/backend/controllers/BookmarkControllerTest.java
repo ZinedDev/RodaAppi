@@ -2,8 +2,7 @@ package org.example.backend.controllers;
 
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.enums.CapoEventEnumType;
-import org.example.backend.enums.RepetitionRhythmEnumType;
-import org.example.backend.models.CapoEvent;
+import org.example.backend.testsupport.TestEvents;
 import org.example.backend.repositories.BookmarkContainerRepository;
 import org.example.backend.repositories.CapoEventRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,9 +38,7 @@ class BookmarkControllerTest {
         bookmarkContainerRepository.deleteAll();
         capoEventRepository.deleteAll();
         // Favoriten sind nur für existierende Events erlaubt
-        capoEventRepository.save(new CapoEvent("e1", "2", "s1", 0, "other", "Roda", "", "", null,
-                LocalDateTime.of(2027, 1, 1, 19, 0), LocalDateTime.of(2027, 1, 1, 21, 0),
-                CapoEventEnumType.RODA, RepetitionRhythmEnumType.ONCE, LocalDateTime.now()));
+        capoEventRepository.save(TestEvents.roda("e1", "2", "Roda", TestEvents.inDays(30)));
     }
 
     @Test

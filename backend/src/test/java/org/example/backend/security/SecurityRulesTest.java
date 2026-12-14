@@ -1,8 +1,5 @@
 package org.example.backend.security;
 
-import org.example.backend.data.LocationData;
-import org.example.backend.enums.CapoEventEnumType;
-import org.example.backend.enums.RepetitionRhythmEnumType;
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.BookmarkContainerRepository;
@@ -15,11 +12,16 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.stream.IntStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.example.backend.testsupport.TestEvents.inDays;
+import static org.example.backend.testsupport.TestEvents.json;
+import static org.example.backend.testsupport.TestEvents.rodaJson;
 import static org.example.backend.testsupport.TestLogin.asUser;
+import org.example.backend.testsupport.TestEvents;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
@@ -47,31 +49,10 @@ class SecurityRulesTest {
     private static final String OWNER = "owner-1";
     private static final String ATTACKER = "attacker-2";
 
-    private final CapoEvent ownersEvent = new CapoEvent("ev1", OWNER, "series1", 0, "owner", "Roda Hamburg", "desc",
-            "", new LocationData("Germany", "Hamburg", "Hamburg", "Street", "1", ""),
-            LocalDateTime.of(2027, 3, 1, 19, 0), LocalDateTime.of(2027, 3, 1, 21, 0),
-            CapoEventEnumType.RODA, RepetitionRhythmEnumType.ONCE, LocalDateTime.now());
-
-    private static String eventJson(String start, String end, String rhythm, String repUntil, String thumbnail) {
-        return """
-                {
-                  "userId": "someone-else",
-                  "userName": "fake name",
-                  "eventTitle": "Roda Aberta",
-                  "eventDescription": "Bring water",
-                  "thumbnail": "%s",
-                  "locationData": {"country": "Germany", "state": "Hamburg", "city": "Hamburg", "street": "Street", "streetNumber": "1"},
-                  "eventStart": "%s",
-                  "eventEnd": "%s",
-                  "eventType": "RODA",
-                  "repRhythm": "%s",
-                  "repUntil": %s
-                }
-                """.formatted(thumbnail, start, end, rhythm, repUntil == null ? "null" : "\"" + repUntil + "\"");
-    }
+    private final CapoEvent ownersEvent = TestEvents.roda("ev1", OWNER, "Roda Hamburg", inDays(30));
 
     private static String validEvent() {
-        return eventJson("2027-03-01T19:00:00", "2027-03-01T21:00:00", "ONCE", null, "https://example.com/pic.jpg");
+        return json("RODA", "Roda Aberta", "https://example.com/pic.jpg", "19:00", null, inDays(40));
     }
 
     @BeforeEach
@@ -164,19 +145,19 @@ class SecurityRulesTest {
     }
 
     @Test
-    void create_hugeDailySeries_isRejected() throws Exception {
-        String body = eventJson("2027-03-01T19:00:00", "2027-03-01T21:00:00", "DAILY", "2999-01-01T00:00:00", "");
+    void create_withTooManyDates_isRejected() throws Exception {
+        LocalDate[] dates = IntStream.rangeClosed(1, 61).mapToObj(TestEvents::inDays).toArray(LocalDate[]::new);
 
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda Aberta", dates)))
                 .andExpect(status().isBadRequest());
 
         assertEquals(1, capoEventRepo.count());
     }
 
     @Test
-    void create_seriesWithoutRepUntil_isRejected() throws Exception {
-        String body = eventJson("2027-03-01T19:00:00", "2027-03-01T21:00:00", "WEEKLY", null, "");
+    void create_rodaWithoutStartTime_isRejected() throws Exception {
+        String body = json("RODA", "Roda Aberta", "", null, null, inDays(40));
 
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -184,19 +165,27 @@ class SecurityRulesTest {
     }
 
     @Test
-    void create_weeklySeriesForHalfAYear_isAccepted() throws Exception {
-        String body = eventJson("2027-03-01T19:00:00", "2027-03-01T21:00:00", "WEEKLY", "2027-09-01T00:00:00", "");
+    void create_withDateInThePast_isRejected() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda Aberta", inDays(-2), inDays(5))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void create_seriesWithManyDates_isStoredAsOneEvent() throws Exception {
+        LocalDate[] dates = IntStream.rangeClosed(1, 26).mapToObj(week -> inDays(week * 7)).toArray(LocalDate[]::new);
 
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated());
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda Aberta", dates)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dates.length()").value(26));
 
-        assertEquals(1 + 27, capoEventRepo.count());
+        assertEquals(1 + 1, capoEventRepo.count());
     }
 
     @Test
     void create_withNonHttpsThumbnail_isRejected() throws Exception {
-        String body = eventJson("2027-03-01T19:00:00", "2027-03-01T21:00:00", "ONCE", null, "javascript:alert(1)");
+        String body = json("RODA", "Roda Aberta", "javascript:alert(1)", "19:00", null, inDays(40));
 
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -216,7 +205,7 @@ class SecurityRulesTest {
     void create_isLimitedPerUserPerDay() throws Exception {
         // ownersEvent aus setUp zählt bereits als 1 neues Event von heute
         for (int i = 0; i < 19; i++) {
-            String body = eventJson("2027-04-%02dT19:00:00".formatted(i + 1), "2027-04-%02dT21:00:00".formatted(i + 1), "ONCE", null, "");
+            String body = rodaJson("Roda " + i, inDays(50 + i));
             mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isCreated());
@@ -260,6 +249,12 @@ class SecurityRulesTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value("ev1"));
+    }
+
+    @Test
+    void notifications_withoutLogin_areRejected() throws Exception {
+        mockMvc.perform(get("/api/notifications")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/notifications").with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @Test

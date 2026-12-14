@@ -44,6 +44,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/capoevent/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/capoevent/*").authenticated()
                         .requestMatchers("/api/bookmarks", "/api/bookmarks/**").authenticated()
+                        .requestMatchers("/api/notifications", "/api/notifications/**").authenticated()
 
                         // alles andere unter /api ist gesperrt, bis es ausdrücklich freigegeben wird
                         .requestMatchers("/api/**").denyAll()

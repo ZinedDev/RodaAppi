@@ -1,471 +1,222 @@
 package org.example.backend.controllers;
 
-import org.example.backend.data.LocationData;
-import org.example.backend.dto.CapoEventRegDto;
-import org.example.backend.enums.CapoEventEnumType;
-import org.example.backend.enums.EditScope;
-import org.example.backend.enums.RepetitionRhythmEnumType;
+import org.example.backend.models.BookmarkContainer;
 import org.example.backend.models.CapoEvent;
+import org.example.backend.repositories.BookmarkContainerRepository;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.repositories.NotificationRepository;
+import org.example.backend.services.EventExpiryService;
+import org.example.backend.testsupport.TestEvents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultMatcher;
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
+import static org.example.backend.testsupport.TestEvents.inDays;
+import static org.example.backend.testsupport.TestEvents.json;
+import static org.example.backend.testsupport.TestEvents.rodaJson;
 import static org.example.backend.testsupport.TestLogin.asUser;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class CapoEventControllerTest {
 
+    private static final String OWNER = "owner-1";
+    private static final String FAN = "fan-2";
+
     @Autowired
     private MockMvc mockMvc;
-
     @Autowired
     private CapoEventRepository capoEventRepo;
+    @Autowired
+    private BookmarkContainerRepository bookmarkRepo;
+    @Autowired
+    private NotificationRepository notificationRepo;
+    @Autowired
+    private EventExpiryService expiryService;
 
     @BeforeEach
-    void cleanDb() {capoEventRepo.deleteAll();}
+    void setUp() {
+        capoEventRepo.deleteAll();
+        bookmarkRepo.deleteAll();
+        notificationRepo.deleteAll();
+    }
 
-    CapoEvent fakeEvent1 = new CapoEvent(
-            "1",
-            "1",
-            "1",
-            0,
-            "chiko",
-            "roda aberta",
-            "angola, regional, contemporanea",
-            "www.somepicture.com",
-            new LocationData("Germany", "Berlin", "Berlin", "Friedrichstr.", "244", "Hinterhof"),
-            LocalDateTime.of(2026,2,15, 19, 0, 0, 0),
-            LocalDateTime.of(2026,2,15, 23, 0, 0, 0),
-            CapoEventEnumType.RODA,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,1,1,0,0,0)
-    );
+    private void fanBookmarks(String... eventIds) {
+        bookmarkRepo.save(new BookmarkContainer(FAN, new ArrayList<>(List.of(eventIds))));
+    }
 
-    CapoEvent fakeEvent2 = new CapoEvent(
-            "2",
-            "1",
-            "1",
-            1,
-            "chiko",
-            "roda aberta",
-            "angola, regional, contemporanea",
-            "www.somepicture.com",
-            new LocationData("Germany", "Berlin", "Berlin", "Friedrichstr.", "244", "Hinterhof"),
-            LocalDateTime.of(2026,2,15, 19, 0, 0, 0),
-            LocalDateTime.of(2026,2,15, 23, 0, 0, 0),
-            CapoEventEnumType.RODA,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,1,1,0,0,0)
-    );
-
-    CapoEventRegDto fakeRegDto = new CapoEventRegDto(
-            "1",
-            "piru",
-            "roda fechada",
-            "angola",
-            "www.somepicture.com",
-            new LocationData("Germany", "Hamburg", "Hamburg", "Am Veringhof.", "23b", "Ende vom Parkplatz"),
-            LocalDateTime.of(2026,2,14, 19, 0, 0, 0),
-            LocalDateTime.of(2026,2,14, 23, 0, 0, 0),
-            CapoEventEnumType.RODA,
-            RepetitionRhythmEnumType.ONCE,
-            LocalDateTime.of(2026,2,14, 23, 0, 0, 0)
-    );
+    // --- Lesen ---
 
     @Test
-    @WithMockUser
-    void getAll_shouldReturnAllCapoEvents_ifRepoHasAny() throws Exception {
+    void getAll_showsUpcomingAndJustFinishedEvents_butNotExpiredOnes() throws Exception {
+        capoEventRepo.save(TestEvents.roda("upcoming", OWNER, "Upcoming", inDays(3)));
+        // Workshop von gestern: vorbei, wird aber erst 24 Stunden später gelöscht
+        capoEventRepo.save(TestEvents.workshop("justOver", OWNER, "Just over", inDays(-1), null));
+        capoEventRepo.save(TestEvents.roda("expired", OWNER, "Expired", inDays(-4)));
 
-        // GIVEN
-        capoEventRepo.save(fakeEvent1);
-
-        ResultMatcher jsonMatch = MockMvcResultMatchers.content().json(
-                """
-                        [
-                          {
-                            "id": "1",
-                            "creatorId": "1",
-                            "creatorName": "chiko",
-                            "eventTitle": "roda aberta",
-                            "eventDescription": "angola, regional, contemporanea",
-                            "thumbnail": "www.somepicture.com",
-                            "locationData":
-                              {
-                                "country": "Germany",
-                                "state": "Berlin",
-                                "city": "Berlin",
-                                "street": "Friedrichstr.",
-                                "streetNumber": "244",
-                                "specifics":"Hinterhof"
-                              },
-                            "eventStart": "2026-02-15T19:00:00",
-                            "eventEnd": "2026-02-15T23:00:00",
-                            "eventType": "RODA",
-                            "repRhythm": "ONCE"
-                          }
-                        ]
-                        """);
-
-        //WHEN
         mockMvc.perform(get("/api/capoevent"))
-                //THEN
                 .andExpect(status().isOk())
-                .andExpect(jsonMatch);
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.id=='upcoming')].over").value(false))
+                .andExpect(jsonPath("$[?(@.id=='justOver')].over").value(true));
+
+        mockMvc.perform(get("/api/capoevent/expired")).andExpect(status().isNotFound());
     }
 
     @Test
-    @WithMockUser
-    void getById_shouldReturnStatusOk_andSavedEvent() throws Exception {
+    void getById_ofSeries_showsRemainingDatesAndNextDate() throws Exception {
+        capoEventRepo.save(TestEvents.roda("series", OWNER, "Weekly", inDays(-10), inDays(4), inDays(11)));
 
-        // GIVEN
-        capoEventRepo.save(fakeEvent1);
-
-        //WHEN
-        mockMvc.perform(get("/api/capoevent/1"))
-                //THEN
+        mockMvc.perform(get("/api/capoevent/series"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.id").value("1"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorId").value("1"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("chiko"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventTitle").value("roda aberta"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventDescription").value("angola, regional, contemporanea"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.thumbnail").value("www.somepicture.com"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.locationData").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventStart").value("2026-02-15T19:00:00"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventEnd").value("2026-02-15T23:00:00"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventType").value("RODA"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.repRhythm").value("ONCE"));
+                .andExpect(jsonPath("$.dates.length()").value(2))
+                .andExpect(jsonPath("$.nextDate").value(inDays(4).toString()))
+                .andExpect(jsonPath("$.startTime").value("19:00:00"))
+                .andExpect(jsonPath("$.over").value(false));
+    }
+
+    // --- Anlegen ---
+
+    @Test
+    void create_withoutLogin_isRejected() throws Exception {
+        mockMvc.perform(post("/api/capoevent").contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda", inDays(5))))
+                .andExpect(status().is4xxClientError());
+        assertEquals(0, capoEventRepo.count());
     }
 
     @Test
-    @WithMockUser
-    void getById_shouldReturnStatusNotFound() throws Exception {
-
-        // GIVEN
-        capoEventRepo.save(fakeEvent1); // has id 1
-
-        //WHEN
-        mockMvc.perform(get("/api/capoevent/2"))
-                //THEN
-                .andExpect(status().isNotFound());
-    }
-
-
-    @Test
-    @WithMockUser
-    void create_shouldReturnStatusIsCreated_andReturnMatchContent() throws Exception {
-
-        mockMvc.perform(post("/api/capoevent")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": "123456",
-                                  "userName":"chiko",
-                                  "eventTitle": "Roda Aberta",
-                                  "eventDescription": "Angola + Regional. Bring water, beginners welcome.",
-                                  "thumbnail": "https://example.com/images/roda.jpg",
-                                  "locationData": {
-                                    "country": "Germany",
-                                    "state": "Hamburg",
-                                    "city": "Hamburg",
-                                    "street": "Am Veringhof",
-                                    "streetnumber": "23b"
-                                  },
-                                  "eventStart": "2026-02-15T19:00:00",
-                                  "eventEnd": "2026-02-15T23:00:00",
-                                  "eventType": "RODA",
-                                  "repRhythm": "ONCE",
-                                  "repUntil": "2026-02-15T23:00:00"
-                                }
-                                
-                                """)
-                        .with(asUser("123456")))
+    void create_rodaSeries_returnsOneEventWithAllDates() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda im Park", inDays(12), inDays(5))))
                 .andExpect(status().isCreated())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.id").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorId").value("123456"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("tester123456"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventTitle").value("Roda Aberta"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventDescription").value("Angola + Regional. Bring water, beginners welcome."))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.thumbnail").value("https://example.com/images/roda.jpg"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.locationData").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventType").value("RODA"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.repRhythm").value("ONCE"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventStart").value("2026-02-15T19:00:00"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventEnd").value("2026-02-15T23:00:00"));
+                .andExpect(jsonPath("$.eventTitle").value("Roda im Park"))
+                .andExpect(jsonPath("$.dates[0]").value(inDays(5).toString()))
+                .andExpect(jsonPath("$.dates[1]").value(inDays(12).toString()))
+                .andExpect(jsonPath("$.nextDate").value(inDays(5).toString()))
+                .andExpect(jsonPath("$.creatorId").value(OWNER));
+
+        assertEquals(1, capoEventRepo.count());
     }
 
     @Test
-    @WithMockUser
-    void create_shouldReturnStatusBadRequest_whenBodyIsNull() throws Exception {
-
-        mockMvc.perform(post("/api/capoevent")
+    void create_workshopOverSeveralDays_hasEndDateButNoTime() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .with(asUser("123456")))
-                .andExpect(status().isBadRequest());
-
+                        .content(json("WORKSHOP", "Batizado", "", null, inDays(9), inDays(7))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.endDate").value(inDays(9).toString()))
+                .andExpect(jsonPath("$.startTime").isEmpty());
     }
 
     @Test
-    @WithMockUser
-    void create_shouldReturnStatusBadRequest_whenRepUntilIsBeforeStart() throws Exception {
-
-        mockMvc.perform(post("/api/capoevent")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": "1",
-                                  "userName":"chiko",
-                                  "eventTitle": "Roda Aberta",
-                                  "eventDescription": "Angola + Regional. Bring water, beginners welcome.",
-                                  "thumbnail": "https://example.com/images/roda.jpg",
-                                  "locationData": {
-                                    "country": "Germany",
-                                    "state": "Berlin",
-                                    "city": "Berlin",
-                                    "street": "Friedrichstr.",
-                                    "streetnumber": "244"
-                                  },
-                                  "eventStart": "2026-02-15T19:00:00",
-                                  "eventEnd": "2026-02-15T23:00:00",
-                                  "eventType": "RODA",
-                                  "repRhythm": "DAILY",
-                                  "repUntil": "2025-02-15T23:00:00"
-                                }
-                                
-                                """)
-                        .with(asUser("123456")))
+    void create_withoutDates_isRejected() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda")))
                 .andExpect(status().isBadRequest());
     }
 
-    @Test
-    @WithMockUser
-    void update_shouldReturnStatusBadRequest_whenRequestBodyIsNull() throws Exception {
-
-        mockMvc.perform(put("/api/capoevent/1")
-                        .with(asUser("1")))
-                .andExpect(status().isBadRequest());
-    }
-
-
-
-//    @Test
-//    @WithMockUser
-//    void update_shouldReturnStatusIsConflict_whenIdenticalEventExists() throws Exception {
-//
-//        capoEventRepo.save(fakeEvent1);
-//
-//        mockMvc.perform(put("/api/capoevent/2").with(asUser("1"))
-//                        .contentType(MediaType.APPLICATION_JSON)
-//                        .content("""
-//                                {
-//                                  "userId": "1",
-//                                  "userName":"chiko",
-//                                  "eventTitle": "Roda Aberta",
-//                                  "eventDescription": "Angola + Regional. Bring water, beginners welcome.",
-//                                  "thumbnail": "https://example.com/images/roda.jpg",
-//                                  "locationData": {
-//                                    "country": "Germany",
-//                                    "state": "Berlin",
-//                                    "city": "Berlin",
-//                                    "street": "Friedrichstr.",
-//                                    "streetnumber": "244"
-//                                  },
-//                                  "eventStart": "2026-02-15T19:00:00",
-//                                  "eventEnd": "2026-02-15T23:00:00",
-//                                  "eventType": "RODA",
-//                                  "repRhythm": "ONCE"
-//                                }
-//
-//                                """)
-//                        .with(asUser("123456")))
-//                .andExpect(status().isConflict());
-//    }
+    // --- Ändern und Löschen, mit Hinweisen an alle, die das Event gemerkt haben ---
 
     @Test
-    @WithMockUser
-    void update_shouldReturnStatusNotFound_whenEventDoesNotExist() throws Exception {
+    void update_changesEventAndDates_andNotifiesBookmarkersOnce() throws Exception {
+        capoEventRepo.save(TestEvents.roda("ev1", OWNER, "Old title", inDays(5), inDays(12)));
+        fanBookmarks("ev1");
 
-        mockMvc.perform(put("/api/capoevent/1").with(asUser("1"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": "1",
-                                  "userName":"chiko",
-                                  "eventTitle": "Roda Aberta",
-                                  "eventDescription": "Angola + Regional. Bring water, beginners welcome.",
-                                  "thumbnail": "https://example.com/images/roda.jpg",
-                                  "locationData": {
-                                    "country": "Germany",
-                                    "state": "Berlin",
-                                    "city": "Berlin",
-                                    "street": "Friedrichstr.",
-                                    "streetnumber": "244"
-                                  },
-                                  "eventStart": "2026-02-15T19:00:00",
-                                  "eventEnd": "2026-02-15T23:00:00",
-                                  "eventType": "RODA",
-                                  "repRhythm": "ONCE"
-                                }
-                                
-                                """))
-                .andExpect(status().isNotFound());
-    }
+        for (String title : List.of("New title", "Newer title")) {
+            mockMvc.perform(put("/api/capoevent/ev1").with(asUser(OWNER))
+                            .contentType(MediaType.APPLICATION_JSON).content(rodaJson(title, inDays(12), inDays(19), inDays(26))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value("ev1"))
+                    .andExpect(jsonPath("$.dates.length()").value(3));
+        }
 
-    @Test
-    @WithMockUser
-    void update_shouldReturnStatusOk_andMatchTheUpdateJson() throws Exception {
+        CapoEvent stored = capoEventRepo.findById("ev1").orElseThrow();
+        assertEquals("Newer title", stored.eventTitle());
+        assertEquals(List.of(inDays(12), inDays(19), inDays(26)), stored.dates());
+        assertEquals(1, capoEventRepo.count());
 
-        capoEventRepo.save(fakeEvent1);
-
-        mockMvc.perform(put("/api/capoevent/1").with(asUser("1"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": "1",
-                                  "userName": "chiko",
-                                  "eventTitle": "Roda fechada",
-                                  "eventDescription": "Angola",
-                                  "thumbnail": "https://example.com/images/roda.jpg",
-                                  "locationData": {
-                                    "country": "Germany",
-                                    "state": "Hamburg",
-                                    "city": "Hamburg",
-                                    "street": "Am Veringhof",
-                                    "streetnumber": "23b"
-                                  },
-                                  "eventStart": "2026-02-14T19:00:00",
-                                  "eventEnd": "2026-02-14T23:00:00",
-                                  "eventType": "RODA",
-                                  "repRhythm": "ONCE"
-                                }
-                                
-                                """))
+        // zwei Änderungen hintereinander ergeben einen ungelesenen Hinweis
+        mockMvc.perform(get("/api/notifications").with(asUser(FAN)))
                 .andExpect(status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorId").value("1"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("chiko"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventTitle").value("Roda fechada"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventDescription").value("Angola"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.thumbnail").value("https://example.com/images/roda.jpg"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.locationData").isNotEmpty())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventType").value("RODA"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.repRhythm").value("ONCE"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventStart").value("2026-02-14T19:00:00"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.eventEnd").value("2026-02-14T23:00:00"));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("EVENT_CHANGED"))
+                .andExpect(jsonPath("$[0].eventId").value("ev1"))
+                .andExpect(jsonPath("$[0].read").value(false));
+
+        // der Ersteller selbst und Unbeteiligte bekommen nichts
+        mockMvc.perform(get("/api/notifications").with(asUser(OWNER))).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
-    @WithMockUser
-    void deleteById_shouldReturnStatusNotFound_2_1() throws Exception {
+    void delete_removesEventAndBookmarks_andNotifiesBookmarkers() throws Exception {
+        capoEventRepo.save(TestEvents.roda("ev1", OWNER, "Roda Hamburg", inDays(5)));
+        capoEventRepo.save(TestEvents.roda("ev2", OWNER, "Other", inDays(6)));
+        fanBookmarks("ev1", "ev2");
 
-        capoEventRepo.save(fakeEvent1); // has creatorId 1
+        mockMvc.perform(delete("/api/capoevent/ev1").with(asUser(OWNER))).andExpect(status().isNoContent());
 
-        mockMvc.perform(delete("/api/capoevent/1")
-                        .with(asUser("2")))
-                .andExpect(status().isNotFound());
+        assertFalse(capoEventRepo.existsById("ev1"));
+        assertEquals(List.of("ev2"), bookmarkRepo.findById(FAN).orElseThrow().bookmarkedIds());
+
+        mockMvc.perform(get("/api/notifications").with(asUser(FAN)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("EVENT_DELETED"))
+                .andExpect(jsonPath("$[0].eventTitle").value("Roda Hamburg"));
     }
 
     @Test
-    @WithMockUser
-    void deleteById_shouldReturnStatusNotFound_1_2() throws Exception {
+    void notifications_canBeMarkedReadAndCleared_onlyForOneself() throws Exception {
+        capoEventRepo.save(TestEvents.roda("ev1", OWNER, "Roda Hamburg", inDays(5)));
+        fanBookmarks("ev1");
+        mockMvc.perform(delete("/api/capoevent/ev1").with(asUser(OWNER))).andExpect(status().isNoContent());
 
-        capoEventRepo.save(fakeEvent1); // has id 1
+        // jemand anderes kann die Hinweise weder lesen noch löschen
+        mockMvc.perform(delete("/api/notifications").with(asUser("stranger"))).andExpect(status().isNoContent());
+        assertEquals(1, notificationRepo.count());
 
-        mockMvc.perform(delete("/api/capoevent/2")
-                        .with(asUser("1")))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/notifications/read").with(asUser(FAN))).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/notifications").with(asUser(FAN))).andExpect(jsonPath("$[0].read").value(true));
+
+        mockMvc.perform(delete("/api/notifications").with(asUser(FAN))).andExpect(status().isNoContent());
+        assertEquals(0, notificationRepo.count());
     }
 
-    @Test
-    @WithMockUser
-    void deleteById_shouldReturnBadRequest() throws Exception {
-
-        capoEventRepo.save(fakeEvent1); // has id 1
-
-        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
-                        .param("editScope", "NO_REAL_SCOPE"))
-                .andExpect(status().isBadRequest());
-    }
+    // --- Aufräumen ---
 
     @Test
-    @WithMockUser
-    void deleteById_shouldReturnStatusNoContent_whenScopeIs_Only_This() throws Exception {
+    void cleanUp_deletesExpiredEventsSilently_andTrimsPastDatesOfSeries() {
+        capoEventRepo.save(TestEvents.roda("expired", OWNER, "Expired", inDays(-4)));
+        capoEventRepo.save(TestEvents.workshop("justOver", OWNER, "Just over", inDays(-1), null));
+        capoEventRepo.save(TestEvents.roda("series", OWNER, "Weekly", inDays(-10), inDays(-3), inDays(4)));
+        capoEventRepo.save(TestEvents.workshop("workshop", OWNER, "Workshop", inDays(-6), inDays(1)));
+        fanBookmarks("expired", "series");
 
-        capoEventRepo.save(fakeEvent1);
+        expiryService.cleanUp();
 
-        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
-                        .param("editScope", "ONLY_THIS"))
-                .andExpect(status().isNoContent());
-    }
+        assertFalse(capoEventRepo.existsById("expired"));
+        assertTrue(capoEventRepo.existsById("justOver"));
+        assertEquals(List.<LocalDate>of(inDays(4)), capoEventRepo.findById("series").orElseThrow().dates());
+        // mehrtägiger Workshop läuft noch: sein Termin bleibt, obwohl der erste Tag lange her ist
+        assertEquals(List.<LocalDate>of(inDays(-6)), capoEventRepo.findById("workshop").orElseThrow().dates());
 
-    @Test
-    @WithMockUser
-    void deleteById_shouldReturnIsNoContent_whenScopeIs_All_IN_SERIES() throws Exception {
-
-        capoEventRepo.save(fakeEvent1); // has id 1
-
-        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
-                        .param("editScope", EditScope.ALL_IN_SERIES.toString()))
-                .andExpect(status().isNoContent());
-    }
-
-    @Test
-    @WithMockUser
-    void deleteById_shouldReturnIsNoContent_whenScopeIs_AFTER_THIS() throws Exception {
-
-        capoEventRepo.save(fakeEvent1); // has id 1
-
-        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
-                        .param("editScope", EditScope.AFTER_THIS.toString()))
-                .andExpect(status().isNoContent());
-    }
-
-    @Test
-    @WithMockUser
-    void deleteById_shouldReturnIsNoContent_whenScopeIs_BEFORE_THIS() throws Exception {
-
-        capoEventRepo.save(fakeEvent1); // has id 1
-
-        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
-                        .param("editScope", EditScope.BEFORE_THIS.toString()))
-                .andExpect(status().isNoContent());
-    }
-
-    @Test
-    @WithMockUser
-    void getPartOfSeries_returnsStatusIsBadRequest_whenOccurrenceIndexIsNegativeValue() throws Exception {
-
-        mockMvc.perform(get("/api/capoevent/1/1/-1")
-                        .with(asUser("123456")))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @WithMockUser
-    void getPartOfSeries_returnsStatusIsOk() throws Exception {
-
-        capoEventRepo.save(fakeEvent1);
-        capoEventRepo.save(fakeEvent2);
-
-        mockMvc.perform(get("/api/capoevent/1/1/1")
-                        .with(asUser("123456")))
-                .andExpect(status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.isPartOfSeries").value(true))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.hasBefore").value(true))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.hasAfter").value(false));
+        assertEquals(List.of("series"), bookmarkRepo.findById(FAN).orElseThrow().bookmarkedIds());
+        assertEquals(0, notificationRepo.count());
     }
 }

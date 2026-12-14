@@ -1,7 +1,8 @@
 package org.example.backend.controllers;
 
 import org.example.backend.dto.CapoEventFilterDto;
-import org.example.backend.models.CapoEvent;
+import org.example.backend.dto.CapoEventDto;
+import org.example.backend.services.CapoEventService;
 import org.example.backend.security.CurrentUser;
 import org.example.backend.services.CapoEventFilterService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,15 +22,18 @@ public class CapoEventFilterController {
 
     CapoEventFilterService capoEventFilterService;
 
-    CapoEventFilterController(CapoEventFilterService capoEventFilterService) {
+    CapoEventService capoEventService;
+
+    CapoEventFilterController(CapoEventFilterService capoEventFilterService, CapoEventService capoEventService) {
         this.capoEventFilterService = capoEventFilterService;
+        this.capoEventService = capoEventService;
     }
 
     @PostMapping("/search")
-    public ResponseEntity<List<CapoEvent>> filter(@AuthenticationPrincipal OAuth2User principal, @RequestBody CapoEventFilterDto dto) {
+    public ResponseEntity<List<CapoEventDto>> filter(@AuthenticationPrincipal OAuth2User principal, @RequestBody CapoEventFilterDto dto) {
         try {
             // "meine Events" und "meine Favoriten" gelten immer für den eingeloggten Nutzer
-            return ResponseEntity.ok(capoEventFilterService.filter(dto, CurrentUser.idOrNull(principal)));
+            return ResponseEntity.ok(capoEventService.toDtos(capoEventFilterService.filter(dto, CurrentUser.idOrNull(principal))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }
