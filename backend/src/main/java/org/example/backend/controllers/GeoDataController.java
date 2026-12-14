@@ -20,7 +20,7 @@ import java.util.List;
 public class GeoDataController {
 
     // Ortsdaten ändern sich praktisch nie: Browser dürfen sie einen Tag lang behalten
-    private static final CacheControl CACHE_ONE_DAY = CacheControl.maxAge(Duration.ofDays(1)).cachePublic();
+    private static final CacheControl CACHE_ONE_DAY = CacheControl.maxAge(Duration.ofDays(1)).cachePrivate();
 
     private final GeoDataService geoLookupService;
 
