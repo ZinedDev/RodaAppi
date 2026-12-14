@@ -1,84 +1,98 @@
 package org.example.backend.services;
 
-
-import org.example.backend.data.CityData;
-import org.example.backend.data.CountryData;
-import org.example.backend.data.StateData;
 import org.example.backend.dto.CityDto;
 import org.example.backend.dto.CountryDto;
 import org.example.backend.dto.StateDto;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.util.ArrayList;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+/**
+ * Länder, Regionen und Städte aus eigenen Dateien (src/main/resources/geodata),
+ * ohne fremde API und ohne API-Schlüssel.
+ * Datenquelle: Countries States Cities Database (ODbL v1.0), siehe geodata/NOTICE.md.
+ * Die Dateien werden mit backend/tools/update_geodata.py neu erzeugt.
+ */
 @Service
 public class GeoDataService {
 
-    private final RestClient restClient;
-    public GeoDataService(
-            RestClient.Builder restClientBuilder,
-            @Value("${rapidapi.csc.host}") String host,
-            @Value("${rapidapi.csc.key}") String key) {
+    private static final String BASE_PATH = "geodata/";
+    private static final int MAX_CACHED_COUNTRIES = 40;
 
-        this.restClient = restClientBuilder
-                .baseUrl("https://country-state-city-search-rest-api.p.rapidapi.com")
-                .defaultHeader("x-rapidapi-host", host)
-                .defaultHeader("x-rapidapi-key", key)
-                .defaultHeader(HttpHeaders.ACCEPT, "application/json")
-                .build();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    private final List<CountryDto> countries;
+    private final Set<String> knownCountryCodes;
+
+    // kleiner Zwischenspeicher für zuletzt abgefragte Länder, damit der Speicherbedarf niedrig bleibt
+    private final Map<String, CountryFile> countryCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CountryFile> eldest) {
+                    return size() > MAX_CACHED_COUNTRIES;
+                }
+            });
+
+    record StateEntry(String name, String isoCode, List<String> cities) {
+    }
+
+    record CountryFile(List<StateEntry> states) {
+    }
+
+    public GeoDataService() {
+        this.countries = List.copyOf(Arrays.asList(read(BASE_PATH + "countries.json", CountryDto[].class)));
+        this.knownCountryCodes = countries.stream().map(CountryDto::isoCode).collect(Collectors.toUnmodifiableSet());
     }
 
     public List<CountryDto> getCountries() {
-
-        CountryData[] countries = restClient.get()
-                .uri("/allcountries")
-                .retrieve()
-                .body(CountryData[].class);
-
-        if (countries == null) {
-            return new ArrayList<>();
-        }
-
-        return Arrays.stream(countries).map((c)-> new CountryDto(c.name(),c.isoCode())).toList();
+        return countries;
     }
 
     public List<StateDto> getStatesByCountryCode(String countryCode) {
-
-        StateData[] states = restClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/states-by-countrycode")
-                        .queryParam("countrycode", countryCode)
-                        .build())
-                .retrieve()
-                .body(StateData[].class);
-
-        if (states == null) {
-            return new ArrayList<>();
-        }
-
-        return Arrays.stream(states).map((s)-> new StateDto(s.name(),s.isoCode())).toList();
+        return loadCountry(countryCode).states().stream()
+                .map(s -> new StateDto(s.name(), s.isoCode()))
+                .toList();
     }
 
     public List<CityDto> getCitiesByCountryCodeAndStateCode(String countryCode, String stateCode) {
-
-        CityData[] cities = restClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/cities-by-countrycode-and-statecode")
-                        .queryParam("countrycode", countryCode)
-                        .queryParam("statecode", stateCode)
-                        .build())
-                .retrieve()
-                .body(CityData[].class);
-
-        if (cities == null) {
-            return new ArrayList<>();
+        if (stateCode == null) {
+            return List.of();
         }
+        return loadCountry(countryCode).states().stream()
+                .filter(s -> s.isoCode().equalsIgnoreCase(stateCode.trim()))
+                .findFirst()
+                .map(s -> s.cities().stream().map(CityDto::new).toList())
+                .orElse(List.of());
+    }
 
-        return Arrays.stream(cities).map((c)-> new CityDto(c.name())).toList();
+    private CountryFile loadCountry(String countryCode) {
+        String code = countryCode == null ? "" : countryCode.trim().toUpperCase();
+        // nur bekannte Ländercodes führen zu einem Dateizugriff (kein frei wählbarer Pfad)
+        if (!knownCountryCodes.contains(code)) {
+            return new CountryFile(List.of());
+        }
+        return countryCache.computeIfAbsent(code, c -> {
+            CountryFile file = read(BASE_PATH + "countries/" + c + ".json", CountryFile.class);
+            return file.states() == null ? new CountryFile(List.of()) : file;
+        });
+    }
+
+    private <T> T read(String path, Class<T> type) {
+        try (InputStream in = new ClassPathResource(path).getInputStream()) {
+            return jsonMapper.readValue(in, type);
+        } catch (IOException e) {
+            throw new UncheckedIOException("could not read geodata file " + path, e);
+        }
     }
 }

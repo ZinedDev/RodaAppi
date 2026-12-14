@@ -2,189 +2,79 @@ package org.example.backend.controllers;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.restclient.test.autoconfigure.AutoConfigureMockRestServiceServer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-//@SpringBootTest(properties = {"rapidapi.csc.host=fakehost.com", "rapidapi.csc.key=fakeKey"})
+// Die Ortsdaten kommen aus den Dateien unter src/main/resources/geodata (kein fremder Dienst nötig)
 @SpringBootTest
 @AutoConfigureMockMvc
-@AutoConfigureMockRestServiceServer
-
 class GeoDataControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private MockRestServiceServer mockServer;
-
     @Test
-    void getCountries_shouldReturnListWithOneCountry_whenCalled() throws Exception {
-
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/allcountries"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                    {
-                                        "name":"Afghanistan",
-                                        "isoCode":"AF"
-                                    }
-                                ]
-                                """, MediaType.APPLICATION_JSON));
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/countries"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                          {
-                                           "name":"Afghanistan",
-                                           "isoCode":"AF"
-                                          }
-                                        ]
-                                """
-                ));
-
+    void getCountries_shouldReturnAllCountries_withoutLogin() throws Exception {
+        mockMvc.perform(get("/api/geodata/countries"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(250))
+                .andExpect(jsonPath("$[?(@.isoCode == 'DE')].name").value(hasItem("Germany")))
+                .andExpect(jsonPath("$[?(@.isoCode == 'BR')].name").value(hasItem("Brazil")))
+                .andExpect(header().string("Cache-Control", containsString("max-age=86400")));
     }
 
     @Test
-    void getCountries_shouldReturnEmptyList_whenCalled() throws Exception {
-
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/allcountries"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                ]
-                                """, MediaType.APPLICATION_JSON));
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/countries"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                        ]
-                                """
-                ));
-
+    void getStates_shouldReturnStatesOfCountry() throws Exception {
+        mockMvc.perform(get("/api/geodata/states").param("countryCode", "DE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(16))
+                .andExpect(jsonPath("$[?(@.isoCode == 'HH')].name").value(hasItem("Hamburg")));
     }
 
     @Test
-    void getStates_shouldReturnListWithOneState_whenCalled() throws Exception {
-
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/states-by-countrycode?countrycode=us"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                    {
-                                       "name":"Alabama",
-                                       "isoCode":"AL"
-                                    }
-                                ]
-                                """, MediaType.APPLICATION_JSON));
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/states")
-                        .param("countryCode", "us"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                          {
-                                            "name":"Alabama",
-                                            "isoCode":"AL"
-                                          }
-                                        ]
-                                """
-                ));
+    void getStates_shouldAcceptLowerCaseCountryCode() throws Exception {
+        mockMvc.perform(get("/api/geodata/states").param("countryCode", "de"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(16));
     }
 
     @Test
-    void getStates_shouldReturnEmptyList_whenCalled() throws Exception {
-
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/states-by-countrycode?countrycode=us"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                ]
-                                """, MediaType.APPLICATION_JSON));
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/states")
-                        .param("countryCode", "us"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                        ]
-                                """
-                ));
+    void getStates_shouldReturnEmptyList_whenCountryIsUnknown() throws Exception {
+        mockMvc.perform(get("/api/geodata/states").param("countryCode", "XX"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
     }
 
     @Test
-    void getCities_shouldReturnListWithOneCity_whenCalled() throws Exception {
-
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/cities-by-countrycode-and-statecode?countrycode=us&statecode=fl"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                    {
-                                       "name":"Aberdeen"
-                                    }
-                                ]
-                                """, MediaType.APPLICATION_JSON));
-
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/cities")
-                        .param("countryCode", "us").param("stateCode", "fl"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                          {
-                                            "name":"Aberdeen"
-                                          }
-                                        ]
-                                """
-                ));
+    void getStates_shouldReturnEmptyList_whenCountryCodeLooksLikeAPath() throws Exception {
+        mockMvc.perform(get("/api/geodata/states").param("countryCode", "../../application"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
     }
 
     @Test
-    void getCities_shouldReturnEmptyList_whenCalled() throws Exception {
+    void getStates_shouldReturnBadRequest_whenCountryCodeIsMissing() throws Exception {
+        mockMvc.perform(get("/api/geodata/states"))
+                .andExpect(status().isBadRequest());
+    }
 
-        // GIVEN
-        mockServer.expect(requestTo("https://country-state-city-search-rest-api.p.rapidapi.com/cities-by-countrycode-and-statecode?countrycode=us&statecode=fl"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(
-                        """
-                                [
-                                ]
-                                """, MediaType.APPLICATION_JSON));
+    @Test
+    void getCities_shouldReturnCitiesOfState() throws Exception {
+        mockMvc.perform(get("/api/geodata/cities").param("countryCode", "DE").param("stateCode", "HH"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(hasItem("Hamburg")));
+    }
 
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/geodata/cities")
-                        .param("countryCode", "us").param("stateCode", "fl"))
-                .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.content().json(
-                        """
-                                        [
-                                        ]
-                                """
-                ));
+    @Test
+    void getCities_shouldReturnEmptyList_whenStateIsUnknown() throws Exception {
+        mockMvc.perform(get("/api/geodata/cities").param("countryCode", "DE").param("stateCode", "ZZ"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
     }
 }
