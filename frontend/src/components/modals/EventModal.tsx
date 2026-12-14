@@ -40,7 +40,7 @@ export default function EventModal({bOpen, event, setCapoEvent, partOfSeries, fe
 
     async function handlePut(dto: EventRegDto, scope: EditScope | null) {
         if (!event) return;
-        await axios.put(`/api/capoevent/update/${user?.id}/${event.id}`, dto, {params: { editScope: scope },})
+        await axios.put(`/api/capoevent/${event.id}`, dto, {params: { editScope: scope },})
             .then(response => {
                 if (setCapoEvent) {
                     setCapoEvent(response.data);

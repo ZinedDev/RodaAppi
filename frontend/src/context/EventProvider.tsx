@@ -55,7 +55,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         }
 
         try {
-            const response = await axios.get<string[]>(`/api/bookmarks/${user.id}`);
+            const response = await axios.get<string[]>(`/api/bookmarks`);
             setBookmarks(response.data);
         } catch (error) {
             console.error("Could not fetch bookmarks:", error);
@@ -76,7 +76,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         );
 
         try {
-            await bookmarkEvent(user.id, eventId, isCurrentlyBookmarked);
+            await bookmarkEvent(eventId, isCurrentlyBookmarked);
         } catch (error) {
             console.error("Failed to toggle bookmark:", error);
             // Sync with backend to revert optimistic change on failure

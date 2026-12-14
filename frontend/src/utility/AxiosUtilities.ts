@@ -22,7 +22,7 @@ export async function deleteCapoEvent(userId: string | undefined | null, eventId
 
   console.log("awaiting axios response for deleteEvent with id: ", eventId+ " and scope: ", editScope);
 
-  await axios.delete(capoApi + `/delete/${userId}/${eventId}`, {params: { editScope: editScope },})
+  await axios.delete(capoApi + `/${eventId}`, {params: { editScope: editScope },})
       .then((response) => {console.log(response)})
       .catch(error => console.log(error + ", axios responded with error for deleteEvent with eventId: ", eventId));
 }
@@ -42,10 +42,10 @@ export async function checkIfPartOfSeries(capoEvent: CapoEventType, setPartOfSer
       .catch(error => console.log("axios responded with error for checkIfPartOfSeries: " + error));
 }
 
-export async function bookmarkEvent(userId:string | undefined | null, eventId: string | undefined, isBookmarkedByUser:boolean) {
+export async function bookmarkEvent(eventId: string | undefined, isBookmarkedByUser:boolean) {
 
     if (!isBookmarkedByUser) {
-        await axios.put(`/api/bookmarks/${userId}/${eventId}`)
+        await axios.put(`/api/bookmarks/${eventId}`)
             .then((response) => {
                 console.log("event was added to bookmarks " + response.data);
             })
@@ -56,7 +56,7 @@ export async function bookmarkEvent(userId:string | undefined | null, eventId: s
         return;
     }
 
-    await axios.delete(`/api/bookmarks/${userId}/${eventId}`)
+    await axios.delete(`/api/bookmarks/${eventId}`)
         .then((response) => {
             console.log("event was removed from bookmarks " + response.data);
         })

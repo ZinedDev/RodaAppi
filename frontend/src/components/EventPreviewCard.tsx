@@ -81,7 +81,7 @@ export default function EventPreviewCard({
                     handleOpenDetails();
                 }
             }}
-            style={{backgroundImage: `url(${capoEvent?.thumbnail})`}}
+            style={capoEvent?.thumbnail ? {backgroundImage: `url("${capoEvent.thumbnail}")`} : undefined}
             className="relative min-h-100 max-sm:min-h-60 cursor-pointer overflow-hidden rounded-lg border-2 border-gray-500 hover:border-yellow-600 transition-colors duration-500 bg-zinc-300 hover:bg-zinc-50 bg-cover bg-center bg-blend-multiply text-zinc-200 "
         >
             {bShowButtons && (
