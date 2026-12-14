@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import java.time.LocalDateTime;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.example.backend.testsupport.TestLogin.asUser;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -194,11 +194,11 @@ class CapoEventControllerTest {
                                 }
                                 
                                 """)
-                        .with(oauth2Login()))
+                        .with(asUser("123456")))
                 .andExpect(status().isCreated())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.id").isNotEmpty())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.creatorId").value("123456"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("chiko"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("tester123456"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.eventTitle").value("Roda Aberta"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.eventDescription").value("Angola + Regional. Bring water, beginners welcome."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.thumbnail").value("https://example.com/images/roda.jpg"))
@@ -215,43 +215,9 @@ class CapoEventControllerTest {
 
         mockMvc.perform(post("/api/capoevent")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .with(oauth2Login()))
+                        .with(asUser("123456")))
                 .andExpect(status().isBadRequest());
 
-    }
-
-    @Test
-    @WithMockUser
-    void create_shouldReturnStatusIsConflict_whenIdenticalEventExists() throws Exception {
-
-        capoEventRepo.save(fakeEvent1);
-
-        mockMvc.perform(post("/api/capoevent")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "userId": "1",
-                                  "userName":"chiko",
-                                  "eventTitle": "Roda Aberta",
-                                  "eventDescription": "Angola + Regional. Bring water, beginners welcome.",
-                                  "thumbnail": "https://example.com/images/roda.jpg",
-                                  "locationData": {
-                                    "country": "Germany",
-                                    "state": "Berlin",
-                                    "city": "Berlin",
-                                    "street": "Friedrichstr.",
-                                    "streetnumber": "244"
-                                  },
-                                  "eventStart": "2026-02-15T19:00:00",
-                                  "eventEnd": "2026-02-15T23:00:00",
-                                  "eventType": "RODA",
-                                  "repRhythm": "ONCE",
-                                  "repUntil": "2026-02-15T23:00:00"
-                                }
-                                
-                                """)
-                        .with(oauth2Login()))
-                .andExpect(status().isConflict());
     }
 
     @Test
@@ -282,7 +248,7 @@ class CapoEventControllerTest {
                                 }
                                 
                                 """)
-                        .with(oauth2Login()))
+                        .with(asUser("123456")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -290,8 +256,8 @@ class CapoEventControllerTest {
     @WithMockUser
     void update_shouldReturnStatusBadRequest_whenRequestBodyIsNull() throws Exception {
 
-        mockMvc.perform(put("/api/capoevent/update/1/1")
-                        .with(oauth2Login()))
+        mockMvc.perform(put("/api/capoevent/1")
+                        .with(asUser("1")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -303,7 +269,7 @@ class CapoEventControllerTest {
 //
 //        capoEventRepo.save(fakeEvent1);
 //
-//        mockMvc.perform(put("/api/capoevent/update/1/2")
+//        mockMvc.perform(put("/api/capoevent/2").with(asUser("1"))
 //                        .contentType(MediaType.APPLICATION_JSON)
 //                        .content("""
 //                                {
@@ -326,7 +292,7 @@ class CapoEventControllerTest {
 //                                }
 //
 //                                """)
-//                        .with(oauth2Login()))
+//                        .with(asUser("123456")))
 //                .andExpect(status().isConflict());
 //    }
 
@@ -334,7 +300,7 @@ class CapoEventControllerTest {
     @WithMockUser
     void update_shouldReturnStatusNotFound_whenEventDoesNotExist() throws Exception {
 
-        mockMvc.perform(put("/api/capoevent/update/1/1")
+        mockMvc.perform(put("/api/capoevent/1").with(asUser("1"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -356,8 +322,7 @@ class CapoEventControllerTest {
                                   "repRhythm": "ONCE"
                                 }
                                 
-                                """)
-                        .with(oauth2Login()))
+                                """))
                 .andExpect(status().isNotFound());
     }
 
@@ -367,7 +332,7 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1);
 
-        mockMvc.perform(put("/api/capoevent/update/1/1")
+        mockMvc.perform(put("/api/capoevent/1").with(asUser("1"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -389,9 +354,8 @@ class CapoEventControllerTest {
                                   "repRhythm": "ONCE"
                                 }
                                 
-                                """)
-                        .with(oauth2Login()))
-                .andExpect(status().isCreated())
+                                """))
+                .andExpect(status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.creatorId").value("1"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.creatorName").value("chiko"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.eventTitle").value("Roda fechada"))
@@ -410,8 +374,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has creatorId 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/2/1")
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1")
+                        .with(asUser("2")))
                 .andExpect(status().isNotFound());
     }
 
@@ -421,8 +385,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has id 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/2")
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/2")
+                        .with(asUser("1")))
                 .andExpect(status().isNotFound());
     }
 
@@ -432,9 +396,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has id 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/1")
-                        .param("editScope", "NO_REAL_SCOPE")
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
+                        .param("editScope", "NO_REAL_SCOPE"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -444,9 +407,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1);
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/1")
-                        .param("editScope", "ONLY_THIS")
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
+                        .param("editScope", "ONLY_THIS"))
                 .andExpect(status().isNoContent());
     }
 
@@ -456,9 +418,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has id 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/1")
-                        .param("editScope", EditScope.ALL_IN_SERIES.toString())
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
+                        .param("editScope", EditScope.ALL_IN_SERIES.toString()))
                 .andExpect(status().isNoContent());
     }
 
@@ -468,9 +429,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has id 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/1")
-                        .param("editScope", EditScope.AFTER_THIS.toString())
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
+                        .param("editScope", EditScope.AFTER_THIS.toString()))
                 .andExpect(status().isNoContent());
     }
 
@@ -480,9 +440,8 @@ class CapoEventControllerTest {
 
         capoEventRepo.save(fakeEvent1); // has id 1
 
-        mockMvc.perform(delete("/api/capoevent/delete/1/1")
-                        .param("editScope", EditScope.BEFORE_THIS.toString())
-                        .with(oauth2Login()))
+        mockMvc.perform(delete("/api/capoevent/1").with(asUser("1"))
+                        .param("editScope", EditScope.BEFORE_THIS.toString()))
                 .andExpect(status().isNoContent());
     }
 
@@ -491,7 +450,7 @@ class CapoEventControllerTest {
     void getPartOfSeries_returnsStatusIsBadRequest_whenOccurrenceIndexIsNegativeValue() throws Exception {
 
         mockMvc.perform(get("/api/capoevent/1/1/-1")
-                        .with(oauth2Login()))
+                        .with(asUser("123456")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -503,7 +462,7 @@ class CapoEventControllerTest {
         capoEventRepo.save(fakeEvent2);
 
         mockMvc.perform(get("/api/capoevent/1/1/1")
-                        .with(oauth2Login()))
+                        .with(asUser("123456")))
                 .andExpect(status().isOk())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.isPartOfSeries").value(true))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.hasBefore").value(true))

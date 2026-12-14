@@ -8,7 +8,6 @@ import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.CapoEventRepository;
 import org.springframework.stereotype.Service;
 
-import java.awt.print.Book;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,6 +28,13 @@ public class CapoEventService {
         this.capoEventRepo = repo;
         this.bookmarkCleanupService = bookmarkCleanupService;
     }
+
+    // Grenzen gegen versehentliche oder absichtliche Massen-Einträge
+    static final int MAX_OCCURRENCES_PER_SERIES = 100;
+    static final int MAX_SERIES_SPAN_DAYS = 366;
+    static final int MAX_EVENT_DURATION_DAYS = 31;
+    static final int MAX_DAYS_IN_FUTURE = 3 * 365;
+    static final int MAX_NEW_EVENTS_PER_USER_PER_DAY = 20;
 
     String createId(){
         return UUID.randomUUID().toString();
@@ -64,6 +70,64 @@ public class CapoEventService {
         };
     }
 
+    void validateEventTimes(LocalDateTime start, LocalDateTime end) {
+
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("eventStart and eventEnd are required");
+        }
+
+        if (end.isBefore(start)) {
+            throw new IllegalArgumentException("eventEnd cannot be before eventStart");
+        }
+
+        if (Duration.between(start, end).toDays() > MAX_EVENT_DURATION_DAYS) {
+            throw new IllegalArgumentException("event cannot last longer than " + MAX_EVENT_DURATION_DAYS + " days");
+        }
+
+        if (start.isAfter(LocalDateTime.now().plusDays(MAX_DAYS_IN_FUTURE))) {
+            throw new IllegalArgumentException("event cannot start more than " + MAX_DAYS_IN_FUTURE + " days in the future");
+        }
+    }
+
+    void validateSeries(CapoEventRegDto regDto) {
+
+        RepetitionRhythmEnumType rhythm = regDto.repRhythm();
+
+        if (rhythm == null) {
+            throw new IllegalArgumentException("repRhythm is required");
+        }
+
+        if (rhythm == RepetitionRhythmEnumType.ONCE) {
+            return;
+        }
+
+        if (rhythm == RepetitionRhythmEnumType.CUSTOM) {
+            throw new IllegalArgumentException("CUSTOM repetition is not supported yet");
+        }
+
+        if (regDto.repUntil() == null) {
+            throw new IllegalArgumentException("repUntil is required for repeating events");
+        }
+
+        if (regDto.repUntil().isBefore(regDto.eventStart())) {
+            throw new IllegalArgumentException("cannot create new events, as first eventStart is after repetition cycle end ");
+        }
+
+        if (regDto.repUntil().isAfter(regDto.eventStart().plusDays(MAX_SERIES_SPAN_DAYS))) {
+            throw new IllegalArgumentException("a series cannot span more than " + MAX_SERIES_SPAN_DAYS + " days");
+        }
+
+        int occurrences = 0;
+        LocalDateTime cursor = regDto.eventStart();
+        while (cursor.isBefore(regDto.repUntil())) {
+            occurrences++;
+            if (occurrences > MAX_OCCURRENCES_PER_SERIES) {
+                throw new IllegalArgumentException("a series cannot have more than " + MAX_OCCURRENCES_PER_SERIES + " dates");
+            }
+            cursor = shiftLocalDateTime(cursor, rhythm);
+        }
+    }
+
     public List<CapoEvent> getAll(){
         return capoEventRepo.findAll();
     }
@@ -82,8 +146,17 @@ public class CapoEventService {
             throw new IllegalArgumentException("cannot create new event, as regDto is null");
         }
 
-        if (regDto.repRhythm() != RepetitionRhythmEnumType.ONCE && regDto.repUntil().isBefore(regDto.eventStart())) {
-            throw new IllegalArgumentException("cannot create new events, as first eventStart is after repetition cycle end ");
+        validateEventTimes(regDto.eventStart(), regDto.eventEnd());
+        validateSeries(regDto);
+
+        if (regDto.userId() == null || regDto.userId().isBlank()) {
+            throw new IllegalArgumentException("cannot create new event without creator");
+        }
+
+        long createdToday = capoEventRepo.countByCreatorIdAndOccurrenceIndexAndCreatedAtAfter(
+                regDto.userId(), 0, LocalDateTime.now().minusDays(1));
+        if (createdToday >= MAX_NEW_EVENTS_PER_USER_PER_DAY) {
+            throw new CreationLimitExceededException("user " + regDto.userId() + " created too many events in the last 24h");
         }
 
         List<CapoEvent> capoEvents = new ArrayList<>();
@@ -149,9 +222,7 @@ public class CapoEventService {
         LocalDateTime newStart = updateDto.eventStart();
         LocalDateTime newEnd = updateDto.eventEnd();
 
-        if (newEnd.isBefore(newStart)) {
-            throw new IllegalArgumentException("cannot update event times because end is before start");
-        }
+        validateEventTimes(newStart, newEnd);
 
 //        if (eventAlreadyExists(eventId, updateDto)) {
 //            throw new MatchException("cannot create new event, event already exists", new Throwable());

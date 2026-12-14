@@ -26,18 +26,29 @@ public class CapoEventFilterService {
         return s != null && !s.isBlank();
     }
 
-    public List<CapoEvent> filter(CapoEventFilterDto dto) {
+    public List<CapoEvent> filter(CapoEventFilterDto dto, String currentUserId) {
+
+        if (dto == null) {
+            throw new IllegalArgumentException("filter must not be null");
+        }
 
         Query query = new Query();
 
-        boolean creatorIdIsValid = dto.creatorId() != null && !dto.creatorId().isBlank();
+        boolean wantsDashboard = Boolean.TRUE.equals(dto.isDashboardContent());
+        boolean wantsBookmarks = Boolean.TRUE.equals(dto.bookmarkedOnly());
+        boolean isLoggedIn = hasText(currentUserId);
 
-        if (Boolean.TRUE.equals(dto.isDashboardContent()) && creatorIdIsValid) {
-            query.addCriteria(Criteria.where("creatorId").is(dto.creatorId()));
+        // Dashboard und Favoriten nur für den eingeloggten Nutzer selbst; dto.creatorId wird ignoriert
+        if ((wantsDashboard || wantsBookmarks) && !isLoggedIn) {
+            return Collections.emptyList();
         }
 
-        if (Boolean.TRUE.equals(dto.bookmarkedOnly()) && creatorIdIsValid) {
-            List<String> bookmarkedIds = bookmarkRepository.findById(dto.creatorId())
+        if (wantsDashboard) {
+            query.addCriteria(Criteria.where("creatorId").is(currentUserId));
+        }
+
+        if (wantsBookmarks) {
+            List<String> bookmarkedIds = bookmarkRepository.findById(currentUserId)
                     .map(org.example.backend.models.BookmarkContainer::bookmarkedIds)
                     .orElse(Collections.emptyList());
             query.addCriteria(Criteria.where("_id").in(bookmarkedIds));

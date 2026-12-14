@@ -22,15 +22,12 @@ public class AuthController {
     @GetMapping
     public ResponseEntity<AppUser> getMe(@AuthenticationPrincipal OAuth2User user) {
 
-        if(user == null){
+        String userId = CurrentUser.idOrNull(user);
+        if(userId == null){
             return ResponseEntity.badRequest().build();
         }
 
-        if(user.getAttribute("id") == null){
-            return ResponseEntity.badRequest().build();
-        }
-
-        AppUser foundUser = appUserService.getMe(user.getAttribute("id").toString());
+        AppUser foundUser = appUserService.getMe(userId);
         if(foundUser == null){
             return ResponseEntity.notFound().build();
         }

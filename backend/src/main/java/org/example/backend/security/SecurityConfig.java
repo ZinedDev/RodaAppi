@@ -1,44 +1,65 @@
 package org.example.backend.security;
 
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
+    // Adresse des Frontends, z. B. http://localhost:5173 lokal oder die echte Domain in Produktion
+    @Value("${app.frontend-url:http://localhost:5173}")
+    private String frontendUrl;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         http
-                // vorerst abschalten damit keine Konflikte mit POST/PUT entstehen
-                .csrf(AbstractHttpConfigurer::disable)
+                // CSRF-Schutz für die Single-Page-App: Token kommt als Cookie XSRF-TOKEN,
+                // Axios schickt es automatisch als Header X-XSRF-TOKEN zurück
+                .csrf(csrf -> csrf
+                        .spa()
+                        // reine Suchanfrage ohne Änderungen; wird beim ersten Seitenaufruf evtl. vor dem Token-Cookie gesendet
+                        .ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/capoevent/filters/search")))
+                .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/capoevent").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/capoevent/*").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/capoevent/*/*/*").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/capoevent").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/capoevent/update/*").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/capoevent/delete/*").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/bookmarks/*").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/bookmarks/*/*").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/bookmarks/*/*").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/geodata/countries").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/geodata/states").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/geodata/cities").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/capoevent/filters/search").permitAll()
+                        // öffentlich lesbar
+                        .requestMatchers(HttpMethod.GET, "/api/auth").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/capoevent", "/api/capoevent/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/capoevent/filters/search").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/geodata/**").permitAll()
 
-//                        .requestMatchers(HttpMethod.GET, "/api/users").hasAuthority("ADMIN")
-                        .anyRequest().permitAll()) // am Ende alles auf permitAll stellen, da es Hintergrundprozesse gibt die sonst blockiert werden
-                .logout(l -> l.logoutSuccessUrl("http://localhost:5173"))
+                        // nur für eingeloggte Nutzer
+                        .requestMatchers(HttpMethod.POST, "/api/capoevent").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/capoevent/*").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/capoevent/*").authenticated()
+                        .requestMatchers("/api/bookmarks", "/api/bookmarks/**").authenticated()
+
+                        // alles andere unter /api ist gesperrt, bis es ausdrücklich freigegeben wird
+                        .requestMatchers("/api/**").denyAll()
+
+                        // Login-Ablauf, Fehlerseite und später das ausgelieferte Frontend
+                        .anyRequest().permitAll())
+                // API-Aufrufe ohne Login bekommen 401 statt einer Weiterleitung zur Login-Seite
+                .exceptionHandling(e -> e.defaultAuthenticationEntryPointFor(
+                        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                        PathPatternRequestMatcher.withDefaults().matcher("/api/**")))
+                // Logout per POST mit CSRF-Token, damit fremde Seiten niemanden ausloggen können
+                .logout(l -> l
+                        .logoutRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"))
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .oauth2Login(o -> o
-                        .defaultSuccessUrl("http://localhost:5173"));
+                        .defaultSuccessUrl(frontendUrl, true));
         return http.build();
     }
 }

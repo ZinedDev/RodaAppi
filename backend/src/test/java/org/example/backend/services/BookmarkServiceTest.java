@@ -2,6 +2,8 @@ package org.example.backend.services;
 
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.repositories.BookmarkContainerRepository;
+import org.example.backend.repositories.CapoEventRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -15,7 +17,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class BookmarkServiceTest {
 
     BookmarkContainerRepository bookmarkedEventsRepo = Mockito.mock(BookmarkContainerRepository.class);
-    BookmarkService bookmarkService = new BookmarkService(bookmarkedEventsRepo);
+    CapoEventRepository capoEventRepo = Mockito.mock(CapoEventRepository.class);
+    BookmarkService bookmarkService = new BookmarkService(bookmarkedEventsRepo, capoEventRepo);
+
+    @BeforeEach
+    void allEventsExist() {
+        Mockito.when(capoEventRepo.existsById(Mockito.anyString())).thenReturn(true);
+    }
 
     List<String> ids = new ArrayList<>(List.of("1", "2","3"));
     BookmarkContainer bookMarks1 = new BookmarkContainer("1", ids);

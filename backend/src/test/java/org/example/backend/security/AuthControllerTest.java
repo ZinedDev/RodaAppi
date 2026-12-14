@@ -47,8 +47,8 @@ class AuthControllerTest {
         appUserRepository.save(testUser1);
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/auth")
-                        .with(oidcLogin().userInfoToken(token -> token
-                                .claim("id", testUser1.id()))))
+                        .with(oidcLogin().idToken(token -> token
+                                .subject(testUser1.id()))))
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.content().json(appUserJSON));
     }
@@ -62,18 +62,6 @@ class AuthControllerTest {
 
         Assertions.assertNotNull(result);
 
-    }
-
-    @Test
-    void getMe_respondsWithBadRequest_whenIdIsNull() throws Exception{
-
-        MvcResult result= mockMvc.perform(MockMvcRequestBuilders.get("/api/auth")
-                .with(oidcLogin().userInfoToken(token -> token
-                        .claim("id", null))))
-                .andExpect(MockMvcResultMatchers.status().isBadRequest())
-                .andReturn();
-
-        Assertions.assertNotNull(result);
     }
 
     @Test

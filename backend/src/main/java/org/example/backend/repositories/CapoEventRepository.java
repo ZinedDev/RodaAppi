@@ -13,6 +13,9 @@ public interface CapoEventRepository extends MongoRepository<CapoEvent,String> {
 
     List<CapoEvent> findAllByCreatorId(String creatorId);
 
+    // zählt neu angelegte Events bzw. Serien (occurrenceIndex 0) eines Nutzers seit einem Zeitpunkt
+    long countByCreatorIdAndOccurrenceIndexAndCreatedAtAfter(String creatorId, int occurrenceIndex, LocalDateTime since);
+
     boolean existsByIdNotAndCreatorIdAndEventStartAndLocationDataCountryAndLocationDataStateAndLocationDataCityAndLocationDataStreet(
             String excludedId,
             String creatorId,

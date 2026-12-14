@@ -1,12 +1,17 @@
 package org.example.backend.controllers;
 
+import jakarta.validation.Valid;
 import org.example.backend.dto.CapoEventRegDto;
 import org.example.backend.dto.PartOfSeriesDto;
 import org.example.backend.enums.EditScope;
 import org.example.backend.models.CapoEvent;
+import org.example.backend.security.CurrentUser;
 import org.example.backend.services.CapoEventService;
+import org.example.backend.services.CreationLimitExceededException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -38,31 +43,49 @@ public class CapoEventController {
     }
 
     @PostMapping()
-    public ResponseEntity<CapoEvent> create(@RequestBody CapoEventRegDto regDto) {
+    public ResponseEntity<CapoEvent> create(@AuthenticationPrincipal OAuth2User principal, @Valid @RequestBody CapoEventRegDto regDto) {
+
+        String userId = CurrentUser.idOrNull(principal);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
 
         try{
-            CapoEvent newEvent = capoEventService.createCapoEvent(regDto);
+            // Ersteller kommt immer aus dem Login, nie aus dem Formular
+            CapoEventRegDto ownedDto = regDto
+                    .withUserId(userId)
+                    .withUserName(CurrentUser.displayName(principal));
+            CapoEvent newEvent = capoEventService.createCapoEvent(ownedDto);
             return ResponseEntity.status(HttpStatus.CREATED).body(newEvent);
         }
         catch (IllegalArgumentException _){
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+        catch (CreationLimitExceededException _){
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
         catch(MatchException _){
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
     }
 
-    @PutMapping("/update/{userId}/{eventId}")
-    public ResponseEntity<CapoEvent> update(@PathVariable String userId, @PathVariable String eventId, @RequestBody CapoEventRegDto regDto, @RequestParam (defaultValue = "ONLY_THIS") EditScope editScope) {
+    @PutMapping("/{eventId}")
+    public ResponseEntity<CapoEvent> update(@AuthenticationPrincipal OAuth2User principal, @PathVariable String eventId, @Valid @RequestBody CapoEventRegDto regDto, @RequestParam (defaultValue = "ONLY_THIS") EditScope editScope) {
+
+        String userId = CurrentUser.idOrNull(principal);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
 
         try{
             CapoEvent updatedEvent = capoEventService.updateCapoEvent(userId, eventId, regDto, editScope);
-            return ResponseEntity.status(HttpStatus.CREATED).body(updatedEvent);
+            return ResponseEntity.status(HttpStatus.OK).body(updatedEvent);
         }
         catch (IllegalArgumentException _){
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
         catch(NoSuchElementException _){
+            // auch wenn das Event existiert, aber jemand anderem gehört
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
         catch(MatchException _){
@@ -82,8 +105,13 @@ public class CapoEventController {
         }
     }
 
-    @DeleteMapping("/delete/{userId}/{eventId}")
-    public ResponseEntity<Void> deleteById(@PathVariable String userId, @PathVariable String eventId, @RequestParam (defaultValue = "ONLY_THIS") EditScope editScope) {
+    @DeleteMapping("/{eventId}")
+    public ResponseEntity<Void> deleteById(@AuthenticationPrincipal OAuth2User principal, @PathVariable String eventId, @RequestParam (defaultValue = "ONLY_THIS") EditScope editScope) {
+
+        String userId = CurrentUser.idOrNull(principal);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
 
         try {
             capoEventService.deleteById(userId, eventId, editScope) ;

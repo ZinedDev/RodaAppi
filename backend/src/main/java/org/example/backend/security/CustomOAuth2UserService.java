@@ -28,8 +28,8 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
 
     private AppUser createAppUser(OAuth2User oAuth2User){
         AppUser newUser = AppUser.builder()
-                .id(oAuth2User.getAttribute("id").toString()) // UserId von Github
-                .username(oAuth2User.getAttribute("login"))
+                .id(oAuth2User.getName()) // UserId des Login-Anbieters
+                .username(CurrentUser.displayName(oAuth2User))
                 .build();
        appUserRepository.save(newUser); // save ist nicht immer schnell genug
        return newUser;

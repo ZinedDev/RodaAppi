@@ -11,7 +11,7 @@ public record CapoEventFilterDto(
         CapoEventEnumType eventType,
         LocalDateTime startsAfter,
         LocalDateTime startsBefore,
-        boolean upcomingOnly,
+        Boolean upcomingOnly,
         Integer upcomingDays,
         Boolean recentOnly,
         Integer limit,
