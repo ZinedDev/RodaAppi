@@ -77,4 +77,22 @@ class AuthControllerTest {
 
         Assertions.assertNotNull(result);
     }
+
+    @Test
+    void getLoginProviders_listsOnlyConfiguredProviders() throws Exception {
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/auth/providers"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.content().json("""
+                        [{"id": "github", "name": "GitHub"}]
+                        """, org.springframework.test.json.JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void health_isPublic() throws Exception {
+
+        mockMvc.perform(MockMvcRequestBuilders.get("/api/health"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value("ok"));
+    }
 }

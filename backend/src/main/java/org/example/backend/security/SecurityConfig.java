@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         // öffentlich lesbar
-                        .requestMatchers(HttpMethod.GET, "/api/auth").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth", "/api/auth/providers", "/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/capoevent", "/api/capoevent/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/capoevent/filters/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/geodata/**").permitAll()
@@ -59,7 +59,9 @@ public class SecurityConfig {
                         .logoutRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"))
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .oauth2Login(o -> o
-                        .defaultSuccessUrl(frontendUrl, true));
+                        .defaultSuccessUrl(frontendUrl, true)
+                        // abgebrochener oder fehlgeschlagener Login führt zurück zur App statt auf eine Fehlerseite
+                        .failureUrl(frontendUrl + "?loginError"));
         return http.build();
     }
 }

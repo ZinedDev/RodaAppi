@@ -40,4 +40,33 @@ class AppUserServiceTest {
         assertNotNull(expectedUser);
         assertEquals(expectedUser, givenUser);
     }
+
+    @Test
+    void ensureUserExists_shouldCreateUser_whenNotInRepo() {
+
+        when(appUserRepository.findById("42")).thenReturn(Optional.empty());
+        when(appUserRepository.save(Mockito.any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AppUser created = appUserService.ensureUserExists("42", "Mestre");
+
+        assertEquals("42", created.id());
+        assertEquals("Mestre", created.username());
+        Mockito.verify(appUserRepository).save(Mockito.any(AppUser.class));
+    }
+
+    @Test
+    void ensureUserExists_shouldNotOverwriteExistingUser() {
+
+        when(appUserRepository.findById("1")).thenReturn(Optional.of(testUser1));
+
+        AppUser existing = appUserService.ensureUserExists("1", "other name");
+
+        assertEquals(testUser1, existing);
+        Mockito.verify(appUserRepository, Mockito.never()).save(Mockito.any(AppUser.class));
+    }
+
+    @Test
+    void ensureUserExists_shouldThrow_whenIdIsBlank() {
+        assertThrows(IllegalArgumentException.class, () -> appUserService.ensureUserExists(" ", "x"));
+    }
 }
