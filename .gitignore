@@ -16,3 +16,5 @@ backend/.mvn
 /frontend/dist
 /frontend/dist-ssr
 /frontend/*.local
+#Frontend im Backend (entsteht nur beim Docker-Build)
+/backend/src/main/resources/static

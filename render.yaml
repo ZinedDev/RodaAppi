@@ -1,0 +1,19 @@
+# Bauplan für Render (https://render.com): beschreibt, wie die App gestartet wird.
+# In Render: New > Blueprint > dieses Repository auswählen. Die drei geheimen
+# Werte unten fragt Render dann einmal ab; sie stehen nie im Code.
+services:
+  - type: web
+    name: rodaappi
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: GOOGLE_ID
+        sync: false
+      - key: GOOGLE_SECRET
+        sync: false
