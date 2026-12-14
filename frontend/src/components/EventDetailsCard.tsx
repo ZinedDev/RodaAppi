@@ -1,6 +1,6 @@
-import type {CapoEventType, PartOfSeriesDto} from "../types/CapoEvent.ts";
+import type {CapoEventType} from "../types/CapoEvent.ts";
 import "../styles/CapoEventDetailsCard.css"
-import {formatLocalDateTimeToDMonY, formatLocalDateTimeToHHmm,} from "../utility/Helpers.ts";
+import {formatDayShort, formatEventWhen} from "../utility/Helpers.ts";
 import {useAuth} from "../context/AuthContext.ts";
 import {useEvents} from "../context/EventContext.ts";
 import IconButton from "./buttons/IconButton.tsx";
@@ -11,7 +11,6 @@ import "tailwindcss";
 type EventPageProps = {
     bOpen: boolean;
     capoEvent: CapoEventType;
-    partOfSeries: PartOfSeriesDto;
     onEdit: () => void;
     onDelete: () => void;
 }
@@ -44,13 +43,9 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
         await toggleBookmark(capoEvent?.id ?? "");
     }
 
-    const endDate = formatLocalDateTimeToDMonY(capoEvent?.eventEnd);
-    const endTime = formatLocalDateTimeToHHmm(capoEvent?.eventEnd);
-
-    const startDate = formatLocalDateTimeToDMonY(capoEvent?.eventStart);
-    const startTime = formatLocalDateTimeToHHmm(capoEvent?.eventStart);
-
     if (!capoEvent) return <p style={{ color: "white" }}>Loading...</p>;
+
+    const isSeries = capoEvent.dates.length > 1;
 
     return (
         <main className="details">
@@ -122,11 +117,27 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                         )}
                     </p>
                     <p className="details__subtitle">
-                        {startDate + " · "} {startTime}  {capoEvent.eventType.match("WORKSHOP") &&(" - " + endDate + " · " + endTime)}
+                        {isSeries && "next: "}{formatEventWhen(capoEvent)}
                     </p>
                 </div>
             </header>
             <section className="details__grid">
+                {isSeries && (
+                    <fieldset className="details__fieldset">
+                        <legend className="details__legend">all dates ({capoEvent.dates.length})</legend>
+                        <ul className="flex flex-wrap gap-1.5 p-1">
+                            {capoEvent.dates.map(day => (
+                                <li
+                                    key={day}
+                                    className={"rounded-full border px-2.5 py-1 text-xs "
+                                        + (day === capoEvent.nextDate ? "border-amber-500 bg-amber-500 font-semibold text-black" : "border-neutral-600 text-neutral-100")}
+                                >
+                                    {formatDayShort(day)}
+                                </li>
+                            ))}
+                        </ul>
+                    </fieldset>
+                )}
                 {capoEvent?.eventDescription && (
                     <fieldset className="details__fieldset">
                         <legend className="details__legend">{capoEvent.eventTitle ? capoEvent.eventTitle : "event description"}</legend>

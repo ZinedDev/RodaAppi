@@ -1,7 +1,5 @@
 export type CapoEventEnumType = "RODA" | "WORKSHOP" | "NONE" ;
 
-export type RepetitionRhythmEnumType = "ONCE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
-
 export type LocationDataType = {
     country: string;
     state: string;
@@ -11,44 +9,64 @@ export type LocationDataType = {
     specifics:string;
 };
 
-export type CapoEventType  = null | undefined | {
+// Dates come from the server as "2026-12-21", times as "19:00:00".
+// A series is ONE event with several dates; the server only sends the dates that are not over yet.
+export type CapoEvent = {
     id: string,
     creatorId: string,
-    seriesId: string,
-    occurrenceIndex: number,
     creatorName: string,
     eventTitle: string,
     eventDescription: string,
     thumbnail: string,
     locationData: LocationDataType,
-    eventStart: string,
-    eventEnd: string,
     eventType: CapoEventEnumType,
-    repRhythm: RepetitionRhythmEnumType
+    dates: string[],
+    // only for rodas
+    startTime: string | null,
+    // only for workshops that last several days
+    endDate: string | null,
+    // the next date that is not over yet (otherwise the last one)
+    nextDate: string | null,
+    // true: all dates are over; shown greyed out until the server removes the event
+    over: boolean,
+    createdAt: string | null
 }
 
+export type CapoEventType = null | undefined | CapoEvent;
+
 export type EventRegDto = {
-    userId: string,
-    userName: string | undefined | null,
     eventTitle: string,
     eventDescription: string,
     thumbnail: string,
     locationData: LocationDataType,
-    eventStart: string,
-    eventEnd: string,
     eventType: CapoEventEnumType,
-    repRhythm: RepetitionRhythmEnumType,
-    repUntil: string
+    dates: string[],
+    startTime: string | null,
+    endDate: string | null
 }
 
-export type EventFormValue = Omit<EventRegDto, "userId">;
+export type EventFormValue = {
+    eventTitle: string,
+    eventDescription: string,
+    thumbnail: string,
+    locationData: LocationDataType,
+    eventType: "RODA" | "WORKSHOP",
+    // false: one date (a workshop may last several days), true: several dates picked in the calendar
+    isSeries: boolean,
+    dates: string[],
+    startTime: string,
+    endDate: string
+}
 
-export type EditScope = "ONLY_THIS" | "ALL_IN_SERIES" | "BEFORE_THIS" | "AFTER_THIS";
+export type NotificationType = "EVENT_CHANGED" | "EVENT_DELETED";
 
-export type PartOfSeriesDto = null | undefined | {
-    isPartOfSeries: boolean;
-    hasBefore: boolean;
-    hasAfter: boolean;
+export type AppNotification = {
+    id: string,
+    type: NotificationType,
+    eventId: string,
+    eventTitle: string,
+    createdAt: string,
+    read: boolean
 }
 
 export type CapoEventFilterDto = {

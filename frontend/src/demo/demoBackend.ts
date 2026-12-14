@@ -3,17 +3,23 @@
 // Nichts wird gespeichert; nach dem Neuladen ist alles wieder im Ausgangszustand.
 // Im normalen Build (npm run build) ist diese Datei nicht enthalten.
 import axios, {AxiosError, type AxiosResponse, type InternalAxiosRequestConfig} from "axios";
-import type {CapoEventFilterDto, CapoEventType, EditScope, EventRegDto} from "../types/CapoEvent.ts";
+import type {AppNotification, CapoEvent, CapoEventFilterDto, EventRegDto} from "../types/CapoEvent.ts";
+import {addDays, toDay} from "../utility/Helpers.ts";
 
-type DemoEvent = NonNullable<CapoEventType>;
+// wie im Backend: ein Event mit Terminliste; "dates" enthält hier alle Termine, auch schon vergangene
+type DemoEvent = Omit<CapoEvent, "nextDate" | "over">;
 type GeoCountry = { isoCode: string; states: { name: string; isoCode: string; cities: string[] }[] };
 
 const DEMO_USER = {id: "demo-user", username: "Demo"};
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+// wie EventSchedule im Backend
+const RODA_HOURS_UNTIL_OVER = 6;
+const HOURS_UNTIL_REMOVAL = 24;
 
 let loggedIn = false;
 let events: DemoEvent[] = [];
 let bookmarks: string[] = [];
+let notifications: AppNotification[] = [];
 let nextId = 1;
 let geoPromise: Promise<{ countries: { name: string; isoCode: string }[]; byCode: Map<string, GeoCountry> }> | null = null;
 
@@ -21,16 +27,13 @@ function newId(): string {
     return "demo-" + nextId++;
 }
 
-// lokale Zeit im Format des Servers, z. B. 2026-12-21T18:00:00
-function iso(date: Date): string {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+function inDays(days: number): string {
+    return addDays(toDay(new Date()), days);
 }
 
-function inDays(days: number, hour: number, minute = 0): Date {
-    const d = new Date(Date.now() + days * DAY);
-    d.setHours(hour, minute, 0, 0);
-    return d;
+function localDateTime(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${toDay(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
 }
 
 // einfaches Farbverlauf-Bild, weil die Vorschau keine Bilder von fremden Adressen laden darf
@@ -41,51 +44,87 @@ function picture(from: string, to: string): string {
     return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 
+// --- Regeln für "vorbei" und "wird gelöscht", wie EventSchedule im Backend ---
+
+function overAt(event: DemoEvent, day: string): number {
+    if (event.eventType === "RODA" && event.startTime) {
+        return new Date(`${day}T${event.startTime.slice(0, 5)}:00`).getTime() + RODA_HOURS_UNTIL_OVER * HOUR;
+    }
+    const lastDay = event.endDate && event.endDate > day ? event.endDate : day;
+    return new Date(`${addDays(lastDay, 1)}T00:00:00`).getTime();
+}
+
+function remainingDates(event: DemoEvent, now: number): string[] {
+    return event.dates.filter(day => overAt(event, day) + HOURS_UNTIL_REMOVAL * HOUR > now);
+}
+
+function toDto(event: DemoEvent): CapoEvent {
+    const now = Date.now();
+    const last = event.dates[event.dates.length - 1];
+    return {
+        ...event,
+        dates: remainingDates(event, now),
+        nextDate: event.dates.find(day => overAt(event, day) > now) ?? last,
+        over: overAt(event, last) <= now,
+    };
+}
+
+// abgelaufene Events verschwinden ohne Hinweis, auch aus den Favoriten (im Backend macht das EventExpiryService)
+function cleanUp() {
+    const now = Date.now();
+    const gone = new Set(events.filter(e => remainingDates(e, now).length === 0).map(e => e.id));
+    if (gone.size === 0) return;
+    events = events.filter(e => !gone.has(e.id));
+    bookmarks = bookmarks.filter(id => !gone.has(id));
+}
+
 function seed() {
     const make = (
         creatorId: string, creatorName: string, eventTitle: string, eventDescription: string,
         eventType: "RODA" | "WORKSHOP", country: string, state: string, city: string, street: string, streetNumber: string,
-        start: Date, hours: number, thumbnail = "",
+        dates: string[], startTime: string | null, endDate: string | null, thumbnail = "", specifics = "",
     ): DemoEvent => ({
-        id: newId(), creatorId, creatorName, seriesId: "series-" + nextId, occurrenceIndex: 0,
-        eventTitle, eventDescription, thumbnail, eventType, repRhythm: "ONCE",
-        locationData: {country, state, city, street, streetNumber, specifics: ""},
-        eventStart: iso(start), eventEnd: iso(new Date(start.getTime() + hours * 60 * 60 * 1000)),
+        id: newId(), creatorId, creatorName, eventTitle, eventDescription, thumbnail, eventType,
+        locationData: {country, state, city, street, streetNumber, specifics},
+        dates, startTime: eventType === "RODA" ? startTime : null, endDate,
+        createdAt: localDateTime(new Date(Date.now() - nextId * HOUR)),
     });
+    const weekly = (first: number, count: number) => Array.from({length: count}, (_, i) => inDays(first + i * 7));
 
     events = [
         make("u-1", "Mestre Curió", "Batizado e Troca de Cordas", "Drei Tage Workshops, Rodas und Batizado mit Gästen aus Brasilien und Europa.",
-            "WORKSHOP", "Germany", "Hamburg", "Hamburg", "Sternstraße", "2", inDays(9, 10), 8, picture("#e11d48", "#f59e0b")),
+            "WORKSHOP", "Germany", "Hamburg", "Hamburg", "Sternstraße", "2", [inDays(9)], null, inDays(11), picture("#e11d48", "#f59e0b")),
+        // eine Serie: EIN Event mit sechs Terminen
+        make(DEMO_USER.id, DEMO_USER.username, "Roda im Mauerpark", "Offene Roda, jede Woche. Alle Gruppen und Stile willkommen.",
+            "RODA", "Germany", "Berlin", "Berlin", "Gleimstraße", "55", weekly(2, 6), "18:00:00", null, "", "am Amphitheater"),
         make("u-2", "Ana", "Roda de Rua am Rhein", "Straßenroda bei gutem Wetter. Instrumente mitbringen!",
-            "RODA", "Germany", "North Rhine-Westphalia", "Köln", "Rheinauhafen", "1", inDays(3, 16), 2),
+            "RODA", "Germany", "North Rhine-Westphalia", "Köln", "Rheinauhafen", "1", [inDays(3)], "16:00:00", null),
         make(DEMO_USER.id, DEMO_USER.username, "Workshop: Musik und Bateria", "Berimbau, Atabaque, Pandeiro. Für alle Stufen, Instrumente sind vorhanden.",
-            "WORKSHOP", "Germany", "Berlin", "Berlin", "Oranienstraße", "25", inDays(12, 14), 3, picture("#0ea5e9", "#22c55e")),
+            "WORKSHOP", "Germany", "Berlin", "Berlin", "Oranienstraße", "25", [inDays(12)], null, null, picture("#0ea5e9", "#22c55e")),
         make("u-3", "Contramestre Lua", "Roda aberta de Lisboa", "Roda aberta, todos os grupos são bem-vindos.",
-            "RODA", "Portugal", "Lisbon", "Lisbon", "Rua da Madalena", "80", inDays(5, 19), 2, picture("#7c3aed", "#ec4899")),
+            "RODA", "Portugal", "Lisbon", "Lisbon", "Rua da Madalena", "80", weekly(5, 4), "19:00:00", null, picture("#7c3aed", "#ec4899")),
         make("u-4", "Mestra Janja", "Oficina de Angola", "Fundamentos, cantigas e roda de encerramento.",
-            "WORKSHOP", "Brazil", "Bahia", "Salvador", "Largo do Pelourinho", "12", inDays(20, 9), 6, picture("#f97316", "#facc15")),
+            "WORKSHOP", "Brazil", "Bahia", "Salvador", "Largo do Pelourinho", "12", [inDays(20)], null, inDays(21), picture("#f97316", "#facc15")),
         make("u-5", "Pedro", "Roda du dimanche", "Roda ouverte au parc, apportez vos instruments.",
-            "RODA", "France", "Paris", "Paris", "Parc de la Villette", "211", inDays(6, 15), 2),
-        make("u-6", "Instrutora Sol", "Movimentação für Einsteiger", "Ginga, Esquivas und erste Sequenzen. Ohne Vorkenntnisse.",
-            "WORKSHOP", "Austria", "Vienna", "Vienna", "Mariahilfer Straße", "101", inDays(15, 11), 4),
+            "RODA", "France", "Paris", "Paris", "Parc de la Villette", "211", [inDays(6)], "15:00:00", null),
+        make("u-6", "Instrutora Sol", "Movimentação für Einsteiger", "Ginga, Esquivas und erste Sequenzen. Ohne Vorkenntnisse. Drei einzelne Samstage.",
+            "WORKSHOP", "Austria", "Vienna", "Vienna", "Mariahilfer Straße", "101", weekly(15, 3), null, null),
         make("u-7", "Marta", "Roda en la playa", "Roda abierta en la Barceloneta, al atardecer.",
-            "RODA", "Spain", "Barcelona", "Barcelona", "Passeig Marítim", "32", inDays(27, 18), 2, picture("#06b6d4", "#3b82f6")),
+            "RODA", "Spain", "Barcelona", "Barcelona", "Passeig Marítim", "32", [inDays(27)], "18:00:00", null, picture("#06b6d4", "#3b82f6")),
+        // gestern zu Ende gegangen: bleibt noch einen Tag ausgegraut sichtbar
+        make("u-8", "Professor Vento", "Workshop: Floreios", "Akrobatik für die Roda. Dieser Workshop ist schon vorbei.",
+            "WORKSHOP", "Germany", "Bavaria", "Munich", "Leopoldstraße", "7", [inDays(-1)], null, null, picture("#64748b", "#94a3b8")),
     ];
 
-    // eine wöchentliche Serie vom Demo-Nutzer, damit sich "nur dieses / alle / davor / danach" ausprobieren lässt
-    const seriesId = "series-mauerpark";
-    for (let i = 0; i < 6; i++) {
-        const start = inDays(2 + i * 7, 18);
-        events.push({
-            id: newId(), creatorId: DEMO_USER.id, creatorName: DEMO_USER.username, seriesId, occurrenceIndex: i,
-            eventTitle: "Roda im Mauerpark", eventDescription: "Offene Roda, jede Woche. Alle Gruppen und Stile willkommen.",
-            thumbnail: "", eventType: "RODA", repRhythm: "WEEKLY",
-            locationData: {country: "Germany", state: "Berlin", city: "Berlin", street: "Gleimstraße", streetNumber: "55", specifics: "am Amphitheater"},
-            eventStart: iso(start), eventEnd: iso(new Date(start.getTime() + 2 * 60 * 60 * 1000)),
-        });
-    }
+    bookmarks = [events[0].id, events[4].id];
 
-    bookmarks = [events[0].id, events[3].id];
+    // zwei Beispiel-Hinweise, damit die Glocke oben etwas zeigt
+    notifications = [
+        {id: newId(), type: "EVENT_CHANGED", eventId: events[0].id, eventTitle: events[0].eventTitle,
+            createdAt: localDateTime(new Date(Date.now() - 2 * HOUR)), read: false},
+        {id: newId(), type: "EVENT_DELETED", eventId: "demo-gone", eventTitle: "Roda na Praça",
+            createdAt: localDateTime(new Date(Date.now() - 26 * HOUR)), read: false},
+    ];
 }
 
 function loadGeo() {
@@ -99,102 +138,88 @@ function loadGeo() {
     return geoPromise;
 }
 
-function startOfDay(d: Date): Date {
-    const copy = new Date(d);
-    copy.setHours(0, 0, 0, 0);
-    return copy;
-}
-
 // bildet die Regeln der Suche im Backend nach (CapoEventFilterService)
-function search(dto: CapoEventFilterDto): DemoEvent[] {
+function search(dto: CapoEventFilterDto): CapoEvent[] {
     if ((dto.isDashboardContent || dto.bookmarkedOnly) && !loggedIn) {
         return [];
     }
-    let after = dto.startsAfter ? new Date(dto.startsAfter) : null;
-    let before = dto.startsBefore ? new Date(dto.startsBefore) : null;
+    const today = inDays(0);
+    let from = dto.startsAfter ? dto.startsAfter.slice(0, 10) : null;
+    let to = dto.startsBefore ? dto.startsBefore.slice(0, 10) : null;
     if (dto.upcomingDays && dto.upcomingDays > 0) {
-        const today = startOfDay(new Date());
-        const until = new Date(today.getTime() + (dto.upcomingDays + 1) * DAY);
-        if (!after || today > after) after = today;
-        if (!before || until < before) before = until;
+        // ab gestern, damit gerade vergangene Events (ausgegraut) noch zu finden sind
+        const windowStart = addDays(today, -1);
+        const windowEnd = addDays(today, dto.upcomingDays);
+        if (!from || windowStart > from) from = windowStart;
+        if (!to || windowEnd < to) to = windowEnd;
     }
-    if (after) after = startOfDay(after);
-    if (before) before.setHours(23, 59, 59, 0);
 
-    const result = events.filter(e =>
-        (!dto.isDashboardContent || e.creatorId === DEMO_USER.id)
-        && (!dto.bookmarkedOnly || bookmarks.includes(e.id))
-        && (!dto.country || e.locationData.country === dto.country)
-        && (!dto.state || e.locationData.state === dto.state)
-        && (!dto.city || e.locationData.city === dto.city)
-        && (!dto.eventType || e.eventType === dto.eventType)
-        && (!after || new Date(e.eventStart) >= after)
-        && (!before || new Date(e.eventStart) <= before));
+    const result = events
+        .filter(e =>
+            (!dto.isDashboardContent || e.creatorId === DEMO_USER.id)
+            && (!dto.bookmarkedOnly || bookmarks.includes(e.id))
+            && (!dto.country || e.locationData.country === dto.country)
+            && (!dto.state || e.locationData.state === dto.state)
+            && (!dto.city || e.locationData.city === dto.city)
+            && (!dto.eventType || e.eventType === dto.eventType))
+        .map(toDto)
+        .filter(e => e.dates.some(day => {
+            const lastDay = e.endDate && e.endDate > day ? e.endDate : day;
+            return (!to || day <= to) && (!from || lastDay >= from);
+        }));
 
-    result.sort((a, b) => a.eventStart.localeCompare(b.eventStart));
+    if (dto.recentOnly) {
+        result.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    } else {
+        // schon beendete (ausgegraute) Events ans Ende, sonst nach dem nächsten Termin
+        result.sort((a, b) => Number(a.over) - Number(b.over)
+            || (a.nextDate ?? "").localeCompare(b.nextDate ?? "") || (a.startTime ?? "").localeCompare(b.startTime ?? ""));
+    }
     const limit = dto.limit === 10 || dto.limit === 30 ? dto.limit : 20;
     return result.slice(0, limit);
 }
 
-function addInterval(date: Date, rhythm: string, steps: number): Date {
-    const d = new Date(date);
-    if (rhythm === "DAILY") d.setDate(d.getDate() + steps);
-    else if (rhythm === "WEEKLY") d.setDate(d.getDate() + 7 * steps);
-    else if (rhythm === "MONTHLY") d.setMonth(d.getMonth() + steps);
-    else if (rhythm === "QUARTERLY") d.setMonth(d.getMonth() + 3 * steps);
-    else if (rhythm === "YEARLY") d.setFullYear(d.getFullYear() + steps);
-    return d;
+// die wichtigsten Prüfungen des Backends (CapoEventService.validateSchedule)
+function checked(dto: EventRegDto, alreadyPlanned: string[]): Pick<DemoEvent, "dates" | "startTime" | "endDate"> {
+    const dates = [...new Set(dto.dates ?? [])].sort((a, b) => a.localeCompare(b));
+    const today = inDays(0);
+    const isRoda = dto.eventType === "RODA";
+    const invalid = dates.length === 0 || dates.length > 60
+        || dates.some(day => day < today && !alreadyPlanned.includes(day))
+        || (isRoda && !dto.startTime)
+        || (dto.endDate != null && (isRoda || dates.length > 1 || dto.endDate < dates[0] || dto.endDate > addDays(dates[0], 31)))
+        || !dto.eventTitle?.trim() || !dto.locationData?.country || !dto.locationData?.city
+        || (!!dto.thumbnail && !dto.thumbnail.startsWith("https://") && !dto.thumbnail.startsWith("data:image/"));
+    if (invalid) throw new HttpError(400);
+    return {
+        dates,
+        startTime: isRoda && dto.startTime ? dto.startTime.slice(0, 5) + ":00" : null,
+        endDate: dto.endDate && dto.endDate > dates[0] ? dto.endDate : null,
+    };
 }
 
-function create(dto: EventRegDto): DemoEvent[] {
-    const start = new Date(dto.eventStart);
-    const end = dto.eventEnd ? new Date(dto.eventEnd) : new Date(start.getTime() + 2 * 60 * 60 * 1000);
-    const duration = end.getTime() - start.getTime();
-    const until = dto.repRhythm !== "ONCE" && dto.repUntil ? new Date(dto.repUntil) : start;
-    until.setHours(23, 59, 59, 0);
-    const seriesId = "series-" + newId();
-    const created: DemoEvent[] = [];
-    for (let i = 0; i < 100; i++) {
-        const occurrence = addInterval(start, dto.repRhythm, i);
-        if (i > 0 && (dto.repRhythm === "ONCE" || occurrence > until)) break;
-        created.push({
-            id: newId(), creatorId: DEMO_USER.id, creatorName: DEMO_USER.username, seriesId, occurrenceIndex: i,
-            eventTitle: dto.eventTitle, eventDescription: dto.eventDescription ?? "", thumbnail: dto.thumbnail ?? "",
-            eventType: dto.eventType, repRhythm: dto.repRhythm, locationData: dto.locationData,
-            eventStart: iso(occurrence), eventEnd: iso(new Date(occurrence.getTime() + duration)),
-        });
-    }
-    events.push(...created);
+function create(dto: EventRegDto): DemoEvent {
+    const created: DemoEvent = {
+        id: newId(), creatorId: DEMO_USER.id, creatorName: DEMO_USER.username,
+        eventTitle: dto.eventTitle, eventDescription: dto.eventDescription ?? "", thumbnail: dto.thumbnail ?? "",
+        eventType: dto.eventType, locationData: dto.locationData,
+        ...checked(dto, []),
+        createdAt: localDateTime(new Date()),
+    };
+    events.push(created);
     return created;
 }
 
-// welche Termine einer Serie von "nur dieses / alle / davor / danach" betroffen sind
-function inScope(target: DemoEvent, scope: EditScope): DemoEvent[] {
-    return events.filter(e => {
-        if (e.id === target.id) return true;
-        if (e.seriesId !== target.seriesId || e.creatorId !== target.creatorId) return false;
-        if (scope === "ALL_IN_SERIES") return true;
-        if (scope === "BEFORE_THIS") return e.occurrenceIndex < target.occurrenceIndex;
-        if (scope === "AFTER_THIS") return e.occurrenceIndex > target.occurrenceIndex;
-        return false;
-    });
-}
-
-function update(target: DemoEvent, dto: EventRegDto, scope: EditScope): DemoEvent {
-    const dayShift = startOfDay(new Date(dto.eventStart)).getTime() - startOfDay(new Date(target.eventStart)).getTime();
-    const newStart = new Date(dto.eventStart);
-    const newEnd = dto.eventEnd ? new Date(dto.eventEnd) : new Date(newStart.getTime() + 2 * 60 * 60 * 1000);
-    const duration = newEnd.getTime() - newStart.getTime();
-    for (const e of inScope(target, scope)) {
-        const start = new Date(new Date(e.eventStart).getTime() + dayShift);
-        start.setHours(newStart.getHours(), newStart.getMinutes(), 0, 0);
-        e.eventTitle = dto.eventTitle;
-        e.eventDescription = dto.eventDescription ?? "";
-        e.thumbnail = dto.thumbnail ?? "";
-        e.locationData = dto.locationData;
-        e.eventStart = iso(start);
-        e.eventEnd = iso(new Date(start.getTime() + duration));
-    }
+function update(target: DemoEvent, dto: EventRegDto): DemoEvent {
+    const schedule = checked(dto, target.dates);
+    target.eventTitle = dto.eventTitle;
+    target.eventDescription = dto.eventDescription ?? "";
+    target.thumbnail = dto.thumbnail ?? "";
+    target.locationData = dto.locationData;
+    target.eventType = dto.eventType;
+    target.dates = schedule.dates;
+    target.startTime = schedule.startTime;
+    target.endDate = schedule.endDate;
     return target;
 }
 
@@ -220,7 +245,7 @@ function ownEvent(id: string): DemoEvent {
 
 async function route(method: string, path: string, params: Record<string, string>, body: unknown): Promise<[number, unknown]> {
     const parts = path.split("/").filter(Boolean).slice(1); // ohne "api"
-    const [area, a, b, c] = parts;
+    const [area, a, b] = parts;
 
     if (area === "demo" && a === "login") {
         loggedIn = true;
@@ -254,32 +279,37 @@ async function route(method: string, path: string, params: Record<string, string
         if (method === "put") bookmarks.push(a);
         return [200, bookmarks];
     }
-    if (area === "capoevent") {
-        if (a === "filters" && b === "search") return [200, search((body ?? {}) as CapoEventFilterDto)];
-        if (method === "get" && !a) return [200, events];
-        if (method === "get" && c !== undefined) {
-            const index = Number(c);
-            return [200, {
-                isPartOfSeries: events.some(e => e.seriesId === b && e.id !== a),
-                hasBefore: events.some(e => e.seriesId === b && e.occurrenceIndex < index),
-                hasAfter: events.some(e => e.seriesId === b && e.occurrenceIndex > index),
-            }];
+    if (area === "notifications") {
+        requireLogin();
+        // im echten Backend bekommt man Hinweise, wenn jemand anderes ein gemerktes Event ändert oder absagt
+        if (method === "get") return [200, notifications];
+        if (method === "put" && a === "read") {
+            notifications = notifications.map(n => ({...n, read: true}));
+            return [204, null];
         }
+        if (method === "delete") {
+            notifications = [];
+            return [204, null];
+        }
+    }
+    if (area === "capoevent") {
+        cleanUp();
+        if (a === "filters" && b === "search") return [200, search((body ?? {}) as CapoEventFilterDto)];
+        if (method === "get" && !a) return [200, events.map(toDto)];
         if (method === "get") {
             const found = events.find(e => e.id === a);
             if (!found) throw new HttpError(404);
-            return [200, found];
+            return [200, toDto(found)];
         }
         if (method === "post") {
             requireLogin();
-            return [201, create(body as EventRegDto)];
+            return [201, toDto(create(body as EventRegDto))];
         }
-        const scope = (params.editScope ?? "ONLY_THIS") as EditScope;
-        if (method === "put") return [200, update(ownEvent(a), body as EventRegDto, scope)];
+        if (method === "put") return [200, toDto(update(ownEvent(a), body as EventRegDto))];
         if (method === "delete") {
-            const gone = new Set(inScope(ownEvent(a), scope).map(e => e.id));
-            events = events.filter(e => !gone.has(e.id));
-            bookmarks = bookmarks.filter(id => !gone.has(id));
+            const gone = ownEvent(a).id;
+            events = events.filter(e => e.id !== gone);
+            bookmarks = bookmarks.filter(id => id !== gone);
             return [204, null];
         }
     }

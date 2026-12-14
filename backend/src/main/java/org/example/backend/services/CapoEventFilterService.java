@@ -113,7 +113,9 @@ public class CapoEventFilterService {
 
         Comparator<CapoEvent> order = Boolean.TRUE.equals(dto.recentOnly())
                 ? Comparator.comparing(CapoEvent::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                : Comparator.comparing((CapoEvent event) -> EventSchedule.nextDate(event, now))
+                // schon beendete (ausgegraute) Events ans Ende, sonst nach dem nächsten Termin
+                : Comparator.comparing((CapoEvent event) -> EventSchedule.isOver(event, now))
+                        .thenComparing((CapoEvent event) -> EventSchedule.nextDate(event, now))
                         .thenComparing(CapoEvent::startTime, Comparator.nullsFirst(Comparator.<LocalTime>naturalOrder()));
 
         int limit = dto.limit() == null ? 20 : dto.limit();

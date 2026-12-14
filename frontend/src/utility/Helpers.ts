@@ -1,133 +1,101 @@
+// Small date helpers. A "day" is always a string like "2026-12-21" (what the server sends as LocalDate).
+import type {CapoEvent} from "../types/CapoEvent.ts";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function nowAsDateTimeLocal(): string {
-    const d = new Date();
-    d.setSeconds(0, 0);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    const mm = pad(d.getMonth() + 1);
-    const dd = pad(d.getDate());
-    const hh = pad(d.getHours());
-    const min = pad(d.getMinutes());
-    return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function toDay(date: Date): string {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+export function today(): string {
+    return toDay(new Date());
+}
+
+// local midnight of that day; undefined if the text is not a day
+export function parseDay(day?: string | null): Date | undefined {
+    if (!day) return undefined;
+    const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+    if (![y, m, d].every(Number.isFinite)) return undefined;
+    return new Date(y, m - 1, d);
+}
+
+export function addDays(day: string, days: number): string {
+    const date = parseDay(day) ?? new Date();
+    date.setDate(date.getDate() + days);
+    return toDay(date);
+}
+
+// "21 Dec 2026"
+export function formatDay(day?: string | null): string {
+    const date = parseDay(day);
+    if (!date) return "";
+    return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+// "Mon, 21 Dec"
+export function formatDayShort(day?: string | null): string {
+    const date = parseDay(day);
+    if (!date) return "";
+    return `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
+// "19:00:00" -> "19:00"
+export function formatTime(time?: string | null): string {
+    if (!time || time.length < 5) return "";
+    return time.slice(0, 5);
+}
+
+// "21 Dec 2026" or, for a workshop over several days, "21 – 23 Dec 2026"
+export function formatDayRange(start?: string | null, end?: string | null): string {
+    const from = parseDay(start);
+    const to = parseDay(end);
+    if (!from) return "";
+    if (!to || to.getTime() <= from.getTime()) return formatDay(start);
+    if (from.getFullYear() !== to.getFullYear()) return `${formatDay(start)} – ${formatDay(end)}`;
+    if (from.getMonth() !== to.getMonth()) return `${from.getDate()} ${MONTHS[from.getMonth()]} – ${formatDay(end)}`;
+    return `${from.getDate()} – ${formatDay(end)}`;
+}
+
+// the line shown on cards: next date, plus the time for rodas
+export function formatEventWhen(event: CapoEvent): string {
+    const day = event.nextDate ?? event.dates[0];
+    if (event.eventType === "WORKSHOP") {
+        return formatDayRange(day, event.dates.length <= 1 ? event.endDate : null);
+    }
+    const time = formatTime(event.startTime);
+    return time ? `${formatDay(day)} · ${time}` : formatDay(day);
+}
+
+// "2 hours ago", "3 days ago"
+export function formatAgo(dateTime?: string | null): string {
+    if (!dateTime) return "";
+    const then = new Date(dateTime).getTime();
+    if (!Number.isFinite(then)) return "";
+    const minutes = Math.max(0, Math.round((Date.now() - then) / 60000));
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+    const days = Math.round(hours / 24);
+    return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+// --- for the date fields of the filter bar ---
 
 export function nowAsDate(): string {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    const mm = pad(d.getMonth() + 1);
-    const dd = pad(d.getDate());
-    return `${yyyy}-${mm}-${dd}`;
+    return today();
 }
 
-export function nowAsTime(): string {
-    const d = new Date();
-    d.setSeconds(0, 0);
-    d.setMonth(0, 0);
-    d.setFullYear(0, 0);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const hh = pad(d.getHours());
-    const min = pad(d.getMinutes());
-    return `${hh}:${min}`;
-}
-
+// "2026-12-21" -> "2026-12-21T00:00" (the search expects a date with time)
 export function dateToStartOfDayLocalDateTime(date: string): string {
     if (!date) return "";
     return `${date}T00:00`;
 }
 
-// dateInput needs to be sting of LocalDateTime(java)
 export function addOneDayToDateInput(dateInput?: string): string | undefined {
-    if (!dateInput) return undefined;
-
-    const yyyyMmDd = dateInput.slice(0, 10);
-    const [yStr, mStr, dStr] = yyyyMmDd.split("-");
-    const y = Number(yStr);
-    const m = Number(mStr);
-    const d = Number(dStr);
-
-    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return undefined;
-
-    const dt = new Date(y, m - 1, d);
-    dt.setDate(dt.getDate() + 1);
-
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
-}
-
-// dateInput needs to be string of LocalDateTime(java) e.g. "2026-03-03T14:30" (or "2026-03-03 14:30")
-export function addOneHourToDateTimeInput(dateInput: string | undefined) {
-    if (!dateInput) return undefined;
-
-    // normalize " " -> "T" so both formats work
-    const normalized = dateInput.replace(" ", "T");
-
-    // take only the "yyyy-MM-ddTHH:mm" part (ignore seconds if present)
-    const core = normalized.slice(0, 16);
-
-    const yyyyMmDd = core.slice(0, 10);
-    const hhMm = core.slice(11, 16);
-
-    const [yStr, mStr, dStr] = yyyyMmDd.split("-");
-    const [hStr, minStr] = hhMm.split(":");
-
-    const y = Number(yStr);
-    const m = Number(mStr);
-    const d = Number(dStr);
-    const h = Number(hStr);
-    const min = Number(minStr);
-
-    if (![y, m, d, h, min].every(Number.isFinite)) return undefined;
-
-    // Local time Date; JS will handle day/month/year rollover
-    const dt = new Date(y, m - 1, d, h, min, 0, 0);
-    dt.setHours(dt.getHours() + 1);
-
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
-}
-
-export function formatLocalDateTimeToDMonY(input?: string): string {
-    if (!input) return "";
-
-    const yyyyMmDd = input.slice(0, 10);
-    const [yStr, mStr, dStr] = yyyyMmDd.split("-");
-    const y = Number(yStr);
-    const m = Number(mStr);
-    const d = Number(dStr);
-
-    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return "";
-
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthName = months[m - 1];
-    if (!monthName) return "";
-
-    return `${d} ${monthName} ${y}`;
-}
-
-export function formatLocalDateTimeToHHmm(input?: string): string {
-    if (!input) return "";
-
-    const timePart = input.includes("T") ? input.split("T")[1] : input;
-
-    const hh = timePart.slice(0, 2);
-    const mm = timePart.slice(3, 5);
-
-    if (hh.length !== 2 || mm.length !== 2) return "";
-
-    return `${hh}:${mm} h`;
-}
-
-export function hasSameDate(a?: string, b?: string): boolean {
-    if (!a || !b) return false;
-
-    const dateA = a.slice(0, 10); // "YYYY-MM-DD"
-    const dateB = b.slice(0, 10);
-
-    // quick sanity check
-    if (dateA.length !== 10 || dateB.length !== 10) return false;
-
-    return dateA === dateB;
+    if (!parseDay(dateInput)) return undefined;
+    return addDays(dateInput as string, 1);
 }

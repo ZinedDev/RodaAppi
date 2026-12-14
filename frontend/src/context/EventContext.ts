@@ -9,6 +9,9 @@ export interface EventContextType {
     refreshEvents: () => Promise<void>;
     refreshBookmarks: () => Promise<void>;
     toggleBookmark: (eventId: string) => Promise<void>;
+    // set by the notification bell: the page opens the details of this event
+    requestedEventId: string | null;
+    showEvent: (eventId: string | null) => void;
 }
 
 export const EventContext = createContext<EventContextType | undefined>(undefined);

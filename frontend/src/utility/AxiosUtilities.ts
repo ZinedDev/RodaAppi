@@ -1,5 +1,5 @@
 import axios from "axios";
-import type {CapoEventFilterDto, CapoEventType, EditScope, PartOfSeriesDto} from "../types/CapoEvent.ts";
+import type {AppNotification, CapoEvent, CapoEventFilterDto, CapoEventType} from "../types/CapoEvent.ts";
 import type {CityData, CountryData, StateData} from "../types/GeoData.ts";
 
 export async function fetchAllCapoEvents() {
@@ -8,38 +8,25 @@ export async function fetchAllCapoEvents() {
 
 const capoApi:string = `/api/capoevent`;
 
-export async function deleteCapoEvent(userId: string | undefined | null, eventId: string | undefined | null, editScope: EditScope) {
-
-  if (eventId === null || eventId === undefined){
-    console.log("eventId === null or undefined, cannot proceed to delete event");
-    return;
-  }
-
-  if (userId === null || userId === undefined){
-    console.log("userId === null or undefined, cannot proceed to delete event");
-    return;
-  }
-
-  console.log("awaiting axios response for deleteEvent with id: ", eventId+ " and scope: ", editScope);
-
-  await axios.delete(capoApi + `/${eventId}`, {params: { editScope: editScope },})
-      .then((response) => {console.log(response)})
-      .catch(error => console.log(error + ", axios responded with error for deleteEvent with eventId: ", eventId));
+// deletes the whole event (for a series: all its dates). Single dates are removed by editing the event.
+export async function deleteCapoEvent(eventId: string) {
+  await axios.delete(capoApi + `/${eventId}`);
 }
 
-export async function checkIfPartOfSeries(capoEvent: CapoEventType, setPartOfSeries: (partOfSeries: PartOfSeriesDto) => void) {
+export async function fetchCapoEvent(eventId: string) {
+  return (await axios.get<CapoEvent>(capoApi + `/${eventId}`)).data;
+}
 
-  if (capoEvent === null) {
-    console.log("cannot check if event is part of series, as event is not valid");
-    return;
-  }
+export async function fetchNotifications() {
+  return (await axios.get<AppNotification[]>("/api/notifications")).data;
+}
 
-  await axios.get(capoApi + `/${capoEvent?.id}/${capoEvent?.seriesId}/${capoEvent?.occurrenceIndex}`)
-      .then((response) => {
-        setPartOfSeries(response.data);
-        console.log(response.data);
-      })
-      .catch(error => console.log("axios responded with error for checkIfPartOfSeries: " + error));
+export async function markNotificationsRead() {
+  await axios.put("/api/notifications/read");
+}
+
+export async function clearNotifications() {
+  await axios.delete("/api/notifications");
 }
 
 export async function bookmarkEvent(eventId: string | undefined, isBookmarkedByUser:boolean) {

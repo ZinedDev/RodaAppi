@@ -7,6 +7,7 @@ import {useNavigate} from "react-router-dom";
 import {useState} from "react";
 import {useFilters} from "../context/FilterContext.ts";
 import IconButton from "./buttons/IconButton.tsx";
+import NotificationBell from "./NotificationBell.tsx";
 import {
     FilterFillIcon,
     FilterLineIcon,
@@ -59,6 +60,8 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
                         {/*<Navbar />*/}
                         <IconButton buttonId={"tb-filters-btn"} title={"Filters"} icon={filtersOpen ? FilterFillIcon : FilterLineIcon} onClick={() => setFiltersOpen((v) => !v)}/>
                     </div>
+                    <div className="flex flex-row items-center gap-x-3 max-sm:gap-x-1">
+                    <NotificationBell />
                     <div className="relative">
                         <IconButton buttonId="tb-login-btn" title={bIsLoggedIn ? "Logout" : "Login"} icon={bIsLoggedIn ? UserFillIcon : UserLineIcon} onClick={handleUserButton} />
                         {!bIsLoggedIn && loginMenuOpen && (
@@ -82,6 +85,7 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
                                 )}
                             </div>
                         )}
+                    </div>
                     </div>
                 </div>
                 <AnimatePresence>

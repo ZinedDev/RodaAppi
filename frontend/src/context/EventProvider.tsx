@@ -16,6 +16,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const [events, setEvents] = useState<CapoEventType[]>([]);
     const [bookmarks, setBookmarks] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
+    const [requestedEventId, setRequestedEventId] = useState<string | null>(null);
 
     const bIsDashboard = location.pathname.startsWith("/loggedin");
 
@@ -105,7 +106,9 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
                 loading,
                 refreshEvents,
                 refreshBookmarks,
-                toggleBookmark
+                toggleBookmark,
+                requestedEventId,
+                showEvent: setRequestedEventId
             }}
         >
             {children}

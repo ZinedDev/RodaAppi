@@ -58,16 +58,18 @@ class CapoEventFilterControllerTest {
     }
 
     @Test
-    void defaultSearch_sortsByNextDate_keepsJustFinishedGreyedOut_andHidesExpired() throws Exception {
+    void defaultSearch_sortsByNextDate_keepsJustFinishedGreyedOutAtTheEnd_andHidesExpired() throws Exception {
         search("{\"upcomingDays\": 365}")
                 .andExpect(jsonPath("$.length()").value(5))
-                .andExpect(jsonPath("$[0].id").value("justOver"))
-                .andExpect(jsonPath("$[0].over").value(true))
-                .andExpect(jsonPath("$[1].id").value("soon"))
-                .andExpect(jsonPath("$[2].id").value("series"))
-                .andExpect(jsonPath("$[2].nextDate").value(inDays(5).toString()))
-                .andExpect(jsonPath("$[3].id").value("lisbon"))
-                .andExpect(jsonPath("$[4].id").value("workshop"));
+                .andExpect(jsonPath("$[0].id").value("soon"))
+                .andExpect(jsonPath("$[0].over").value(false))
+                .andExpect(jsonPath("$[1].id").value("series"))
+                .andExpect(jsonPath("$[1].nextDate").value(inDays(5).toString()))
+                .andExpect(jsonPath("$[2].id").value("lisbon"))
+                .andExpect(jsonPath("$[3].id").value("workshop"))
+                // schon beendet: steht ausgegraut am Ende
+                .andExpect(jsonPath("$[4].id").value("justOver"))
+                .andExpect(jsonPath("$[4].over").value(true));
     }
 
     @Test
@@ -98,7 +100,8 @@ class CapoEventFilterControllerTest {
 
         search("{\"eventType\": \"" + CapoEventEnumType.WORKSHOP + "\"}")
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[1].id").value("workshop"));
+                .andExpect(jsonPath("$[0].id").value("workshop"))
+                .andExpect(jsonPath("$[1].id").value("justOver"));
     }
 
     @Test

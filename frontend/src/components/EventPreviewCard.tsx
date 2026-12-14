@@ -1,7 +1,7 @@
 import type {CapoEventType} from "../types/CapoEvent.ts";
 import "../styles/CapoEventPreviewCard.css"
 import "../index.css"
-import {formatLocalDateTimeToDMonY, formatLocalDateTimeToHHmm} from "../utility/Helpers.ts";
+import {formatEventWhen} from "../utility/Helpers.ts";
 import * as React from "react";
 import {useAuth} from "../context/AuthContext.ts";
 import {useEvents} from "../context/EventContext.ts";
@@ -66,25 +66,34 @@ export default function EventPreviewCard({
         e.stopPropagation();
     };
 
-    const eventstart: string | undefined = capoEvent?.eventStart;
-    const date = formatLocalDateTimeToDMonY(eventstart);
-    const time = formatLocalDateTimeToHHmm(eventstart);
+    // an event that is over stays visible for a day, greyed out, and cannot be opened or changed
+    const bIsOver = capoEvent?.over === true;
+    const when = capoEvent ? formatEventWhen(capoEvent) : "";
+    const dateCount = capoEvent?.dates.length ?? 0;
 
     return (
         <div
             role="button"
-            tabIndex={0}
-            onClick={handleOpenDetails}
+            tabIndex={bIsOver ? -1 : 0}
+            aria-disabled={bIsOver}
+            data-over={bIsOver}
+            onClick={bIsOver ? undefined : handleOpenDetails}
             onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (!bIsOver && (e.key === "Enter" || e.key === " ")) {
                     e.preventDefault();
                     handleOpenDetails();
                 }
             }}
             style={capoEvent?.thumbnail ? {backgroundImage: `url("${capoEvent.thumbnail}")`} : undefined}
-            className="relative min-h-100 max-sm:min-h-60 cursor-pointer overflow-hidden rounded-lg border-2 border-gray-500 hover:border-yellow-600 transition-colors duration-500 bg-zinc-300 hover:bg-zinc-50 bg-cover bg-center bg-blend-multiply text-zinc-200 "
+            className={"relative min-h-100 max-sm:min-h-60 overflow-hidden rounded-lg border-2 border-gray-500 transition-colors duration-500 bg-zinc-300 bg-cover bg-center bg-blend-multiply text-zinc-200 "
+                + (bIsOver ? "cursor-default grayscale opacity-50" : "cursor-pointer hover:border-yellow-600 hover:bg-zinc-50")}
         >
-            {bShowButtons && (
+            {bIsOver && (
+                <span className="absolute left-2 top-2 rounded-full bg-black/80 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-200">
+                    Ended
+                </span>
+            )}
+            {bShowButtons && !bIsOver && (
                 <div className="flex flex-row items-center justify-end pt-2 max-sm:pt-0 pr-2 max-sm:pr-0 gap-x-2 max-sm:gap-x-0 z-1">
                     {bIsCreatedByUser && (
                             <IconButton
@@ -125,6 +134,11 @@ export default function EventPreviewCard({
                 <div className="flex min-w-0 flex-col gap-y-1 text-zinc-200">
                     <p className="text-xs">
                         {capoEvent?.eventType}
+                        {dateCount > 1 && (
+                            <span className="ml-2 rounded-full bg-amber-500/90 px-2 py-0.5 font-semibold text-black">
+                                Series · {dateCount} dates
+                            </span>
+                        )}
                     </p>
                     <h4 className="text-lg font-bold pl-0.5 max-sm:hidden">
                         {capoEvent?.eventTitle}
@@ -138,15 +152,10 @@ export default function EventPreviewCard({
                                 capoEvent.locationData.state
                             )}
                         </p>
-                        <div className={"flex flex-row items-center justify-start gap-x-1"}>
-                            <p className="text-sm">
-                                {date}
-                            </p>
-                            <p className="text-sm max-sm:hidden">
-                                · {time}
-                            </p>
-                        </div>
-
+                        <p className="text-sm">
+                            {dateCount > 1 && !bIsOver && <span className="max-sm:hidden">next: </span>}
+                            {when}
+                        </p>
                     </div>
 
                 </div>

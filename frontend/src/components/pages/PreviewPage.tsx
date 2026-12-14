@@ -1,9 +1,9 @@
 import EventPreviewCard from "../EventPreviewCard.tsx";
 import {useEffect, useState} from "react";
 import EventModal from "../modals/EventModal.tsx";
-import type {CapoEventType, PartOfSeriesDto} from "../../types/CapoEvent.ts";
+import type {CapoEventType} from "../../types/CapoEvent.ts";
 import {DeleteModal} from "../modals/DeleteModal.tsx";
-import {checkIfPartOfSeries} from "../../utility/AxiosUtilities.ts";
+import {fetchCapoEvent} from "../../utility/AxiosUtilities.ts";
 import EventDetailsCard from "../EventDetailsCard.tsx";
 import FrameModal from "../modals/FrameModal.tsx";
 import {useAuth} from "../../context/AuthContext.ts";
@@ -28,28 +28,29 @@ type PreviewProps = {
 
 export default function PreviewPage({countries}: PreviewProps) {
     const {user} = useAuth();
-    const {events, refreshEvents, loading} = useEvents();
+    const {events, refreshEvents, loading, requestedEventId, showEvent} = useEvents();
     const {filters, updateFilter} = useFilters();
     const nav = useNavigate();
     const location = useLocation();
 
     const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-    const [partOfSeries, setPartOfSeries] = useState<PartOfSeriesDto>(null);
 
+    // a note in the bell was clicked: load that event and show it
     useEffect(() => {
-        if (!activeModal?.event) {
-            return;
-        }
-
-        checkIfPartOfSeries(activeModal.event, setPartOfSeries).then();
-    }, [activeModal?.event])
+        if (!requestedEventId) return;
+        fetchCapoEvent(requestedEventId)
+            .then(event => {
+                if (!event.over) setActiveModal({type: 'DETAILS', event});
+            })
+            .catch(error => console.log("could not open event: " + String(error)))
+            .finally(() => showEvent(null));
+    }, [requestedEventId, showEvent]);
 
     const bIsLoggedIn = Boolean(user);
     const bIsOnDashboard = location.pathname === "/loggedin";
 
     const closeModal = () => {
         setActiveModal(null);
-        setPartOfSeries(null);
     };
 
     return (
@@ -58,7 +59,7 @@ export default function PreviewPage({countries}: PreviewProps) {
                 <div
                     className={"absolute scale-130 z-1 left-1/2 -translate-x-1/2 -translate-y-7 h-10 w-10 flex flex-row items-center justify-center text-white cursor-pointer"}>
                     <IconButton buttonId={"dashboardButton"} title={"Dashboard"} icon={bIsOnDashboard ? DashboardFillIcon : DashboardLineIcon} onClick={bIsOnDashboard ? () => nav("/") : () => nav("/loggedin")}/>
-                    <IconButton buttonId={"addButton"} title={"Add Event"} icon={AddIcon} onClick={() => { setPartOfSeries(null); setActiveModal({type: 'CREATE', event: null}); }}/>
+                    <IconButton buttonId={"addButton"} title={"Add Event"} icon={AddIcon} onClick={() => setActiveModal({type: 'CREATE', event: null})}/>
                     <IconButton buttonId={"bookMarkButton"} title={"show Bookmarks"} icon={filters.bookmarkedOnly ? BookmarkFillIcon : BookmarkLineIcon} onClick={() => updateFilter("bookmarkedOnly", !filters.bookmarkedOnly)}/>
                 </div>
             )}
@@ -103,7 +104,6 @@ export default function PreviewPage({countries}: PreviewProps) {
                         <EventDetailsCard
                             key={"details" + activeModal.event.id}
                             bOpen={true}
-                            partOfSeries={partOfSeries}
                             capoEvent={activeModal.event}
                             onEdit={() => setActiveModal({type: 'EDIT', event: activeModal.event})}
                             onDelete={() => setActiveModal({type: 'DELETE', event: activeModal.event})}
@@ -117,7 +117,6 @@ export default function PreviewPage({countries}: PreviewProps) {
                         bOpen={true}
                         onClose={closeModal}
                         countries={countries}
-                        fetchEvents={refreshEvents}
                     />
                 )}
 
@@ -127,19 +126,16 @@ export default function PreviewPage({countries}: PreviewProps) {
                         bOpen={true}
                         event={activeModal.event}
                         setCapoEvent={(updated) => setActiveModal({type: 'DETAILS', event: updated})}
-                        partOfSeries={partOfSeries}
-                        fetchEvents={refreshEvents}
                         onClose={closeModal}
                         countries={countries}
                     />
                 )}
 
-                {activeModal && activeModal.type === 'DELETE' && user && activeModal.event && partOfSeries && (
+                {activeModal && activeModal.type === 'DELETE' && user && activeModal.event && (
                     <DeleteModal
                         key={"delete" + activeModal.event.id}
                         bOpen={true}
-                        eventId={activeModal.event.id}
-                        partOfSeries={partOfSeries}
+                        event={activeModal.event}
                         fetchEvents={refreshEvents}
                         onClose={closeModal}
                     />
