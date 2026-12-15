@@ -35,7 +35,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         // öffentlich lesbar
                         .requestMatchers(HttpMethod.GET, "/api/auth", "/api/auth/providers", "/api/health").permitAll()
+                        // die eigenen Grenzen sind nur mit Login abrufbar (muss vor der allgemeinen Regel stehen)
+                        .requestMatchers(HttpMethod.GET, "/api/capoevent/limits").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/capoevent", "/api/capoevent/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/images/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/capoevent/filters/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/geodata/**").permitAll()
 
@@ -43,6 +46,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/capoevent").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/capoevent/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/capoevent/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/images").authenticated()
                         .requestMatchers("/api/bookmarks", "/api/bookmarks/**").authenticated()
                         .requestMatchers("/api/notifications", "/api/notifications/**").authenticated()
 

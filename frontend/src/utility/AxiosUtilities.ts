@@ -1,5 +1,5 @@
 import axios from "axios";
-import type {AppNotification, CapoEvent, CapoEventFilterDto, CapoEventType} from "../types/CapoEvent.ts";
+import type {AppNotification, CapoEvent, CapoEventFilterDto, CapoEventType, EventLimits} from "../types/CapoEvent.ts";
 import type {CityData, CountryData, StateData} from "../types/GeoData.ts";
 
 export async function fetchAllCapoEvents() {
@@ -15,6 +15,10 @@ export async function deleteCapoEvent(eventId: string) {
 
 export async function fetchCapoEvent(eventId: string) {
   return (await axios.get<CapoEvent>(capoApi + `/${eventId}`)).data;
+}
+
+export async function fetchEventLimits() {
+  return (await axios.get<EventLimits>(capoApi + "/limits")).data;
 }
 
 export async function fetchNotifications() {

@@ -22,10 +22,12 @@ public class EventExpiryService {
     private final CapoEventRepository capoEventRepo;
     private final BookmarkCleanupService bookmarkCleanupService;
     private final NotificationRepository notificationRepo;
+    private final EventImageService imageService;
     private final Clock clock;
 
     public EventExpiryService(CapoEventRepository capoEventRepo, BookmarkCleanupService bookmarkCleanupService,
-                              NotificationRepository notificationRepo, Clock clock) {
+                              NotificationRepository notificationRepo, EventImageService imageService, Clock clock) {
+        this.imageService = imageService;
         this.capoEventRepo = capoEventRepo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationRepo = notificationRepo;
@@ -53,5 +55,8 @@ public class EventExpiryService {
 
         // 3) alte Hinweise entfernen
         notificationRepo.deleteAllByCreatedAtBefore(now.minusDays(NOTIFICATION_DAYS_TO_KEEP));
+
+        // 4) Bilder löschen, die zu keinem Event mehr gehören
+        imageService.deleteUnused();
     }
 }

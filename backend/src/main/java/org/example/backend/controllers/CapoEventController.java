@@ -5,8 +5,9 @@ import org.example.backend.dto.CapoEventDto;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.dto.CapoEventRegDto;
 import org.example.backend.security.CurrentUser;
+import org.example.backend.dto.EventLimitsDto;
+import org.example.backend.services.ActiveLimitExceededException;
 import org.example.backend.services.CapoEventService;
-import org.example.backend.services.CreationLimitExceededException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,6 +30,16 @@ public class CapoEventController {
     @GetMapping
     public List<CapoEventDto> getAll() {
         return capoEventService.toDtos(capoEventService.getAll());
+    }
+
+    // wie viele laufende Events der eingeloggte Nutzer hat und noch anlegen darf
+    @GetMapping("/limits")
+    public ResponseEntity<EventLimitsDto> getLimits(@AuthenticationPrincipal OAuth2User principal) {
+        String userId = CurrentUser.idOrNull(principal);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(capoEventService.getLimits(userId));
     }
 
     @GetMapping("/{id}")
@@ -58,8 +69,9 @@ public class CapoEventController {
         catch (IllegalArgumentException _) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         }
-        catch (CreationLimitExceededException _) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        catch (ActiveLimitExceededException _) {
+            // schon 2 laufende Rodas bzw. 1 laufender Workshop
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
     }
 
@@ -77,6 +89,9 @@ public class CapoEventController {
         }
         catch (IllegalArgumentException _) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+        catch (ActiveLimitExceededException _) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
         catch (NoSuchElementException _) {
             // auch wenn das Event existiert, aber jemand anderem gehört

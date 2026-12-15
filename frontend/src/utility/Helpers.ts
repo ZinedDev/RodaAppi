@@ -59,14 +59,12 @@ export function formatDayRange(start?: string | null, end?: string | null): stri
     return `${from.getDate()} – ${formatDay(end)}`;
 }
 
-// the line shown on cards: next date, plus the time for rodas
+// the line shown on cards: next date (for a workshop all its days) and the start time
 export function formatEventWhen(event: CapoEvent): string {
     const day = event.nextDate ?? event.dates[0];
-    if (event.eventType === "WORKSHOP") {
-        return formatDayRange(day, event.dates.length <= 1 ? event.endDate : null);
-    }
+    const days = event.eventType === "WORKSHOP" ? formatDayRange(day, event.endDate) : formatDay(day);
     const time = formatTime(event.startTime);
-    return time ? `${formatDay(day)} · ${time}` : formatDay(day);
+    return time ? `${days} · ${time}` : days;
 }
 
 // "2 hours ago", "3 days ago"

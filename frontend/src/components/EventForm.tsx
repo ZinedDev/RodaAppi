@@ -1,6 +1,7 @@
 import {type ReactNode, useEffect, useMemo, useState} from "react";
 import {useForm} from "react-hook-form";
 import type {EventFormValue} from "../types/CapoEvent.ts";
+import PictureUpload from "./PictureUpload.tsx";
 import type {CityData, CountryData, StateData} from "../types/GeoData.ts";
 import {fetchCities, fetchStates} from "../utility/AxiosUtilities.ts";
 import {formatDayRange, formatDayShort, parseDay} from "../utility/Helpers.ts";
@@ -12,6 +13,8 @@ type EventFormProps = {
     // rejects with a message for the user if the server does not accept the event
     submit: (value: EventFormValue) => Promise<void>;
     countries: CountryData[];
+    // which kinds of event the user may still publish (2 rodas and 1 workshop at the same time)
+    canPublish: { RODA: boolean; WORKSHOP: boolean };
 };
 
 const MAX_DATES = 60;
@@ -29,7 +32,7 @@ function Section({title, children}: Readonly<{ title: string; children: ReactNod
     );
 }
 
-type ToggleOption<T> = { value: T; label: string; hint?: string };
+type ToggleOption<T> = { value: T; label: string; disabled?: boolean };
 
 // two big buttons next to each other, one of them is active
 function Toggle<T extends string | boolean>({name, value, options, onChange}: Readonly<{
@@ -39,21 +42,21 @@ function Toggle<T extends string | boolean>({name, value, options, onChange}: Re
         <div role="radiogroup" aria-label={name} className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-700 bg-neutral-800 p-1">
             {options.map(option => {
                 const active = option.value === value;
+                let look = "cursor-pointer text-neutral-300 hover:bg-neutral-700";
+                if (active) look = "bg-amber-500 font-semibold text-black";
+                else if (option.disabled) look = "cursor-not-allowed text-neutral-600";
                 return (
                     <button
                         key={String(option.value)}
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        disabled={option.disabled && !active}
                         data-toggle={name + "-" + String(option.value)}
                         onClick={() => onChange(option.value)}
-                        className={"cursor-pointer rounded-lg px-3 py-2 text-sm transition-colors "
-                            + (active ? "bg-amber-500 font-semibold text-black" : "text-neutral-300 hover:bg-neutral-700")}
+                        className={"rounded-lg px-3 py-2.5 text-sm transition-colors " + look}
                     >
                         {option.label}
-                        {option.hint && (
-                            <span className={"block text-xs font-normal " + (active ? "text-black/70" : "text-neutral-500")}>{option.hint}</span>
-                        )}
                     </button>
                 );
             })}
@@ -61,13 +64,14 @@ function Toggle<T extends string | boolean>({name, value, options, onChange}: Re
     );
 }
 
-export default function EventForm({initialValue, submitText, submit, countries}: Readonly<EventFormProps>) {
+export default function EventForm({initialValue, submitText, submit, countries, canPublish}: Readonly<EventFormProps>) {
     const {register, handleSubmit, watch, setValue, formState: {errors, isSubmitting}} = useForm<EventFormValue>({
         defaultValues: initialValue
     });
 
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [dateError, setDateError] = useState<string | null>(null);
+    const [pictureBusy, setPictureBusy] = useState(false);
 
     // lists for the region and city fields, remembered together with what they belong to
     const [statesFor, setStatesFor] = useState<{ key: string; list: StateData[] } | null>(null);
@@ -80,6 +84,7 @@ export default function EventForm({initialValue, submitText, submit, countries}:
     const country = watch("locationData.country");
     const state = watch("locationData.state");
     const city = watch("locationData.city");
+    const thumbnail = watch("thumbnail");
 
     const isRoda = eventType === "RODA";
     let calendarMode: CalendarMode = "single";
@@ -109,8 +114,15 @@ export default function EventForm({initialValue, submitText, submit, countries}:
 
     function changeType(type: "RODA" | "WORKSHOP") {
         setValue("eventType", type);
-        // a roda never lasts several days
-        if (type === "RODA") setValue("endDate", "");
+        if (type === "RODA") {
+            // a roda never lasts several days
+            setValue("endDate", "");
+        } else {
+            // a workshop is always one event, it can last several days in a row
+            setValue("isSeries", false);
+            setValue("dates", dates.slice(0, 1));
+        }
+        setDateError(null);
     }
 
     function changeSeries(series: boolean) {
@@ -153,10 +165,17 @@ export default function EventForm({initialValue, submitText, submit, countries}:
                 value={eventType}
                 onChange={changeType}
                 options={[
-                    {value: "RODA", label: "Roda", hint: "starts at a set time"},
-                    {value: "WORKSHOP", label: "Workshop", hint: "one or several full days"},
+                    {value: "RODA", label: "Roda", disabled: !canPublish.RODA},
+                    {value: "WORKSHOP", label: "Workshop", disabled: !canPublish.WORKSHOP},
                 ]}
             />
+            {(!canPublish.RODA || !canPublish.WORKSHOP) && (
+                <p className="-mt-2 text-xs text-neutral-400" data-limit-note>
+                    {!canPublish.RODA && "You already have 2 rodas online. "}
+                    {!canPublish.WORKSHOP && "You already have 1 workshop online. "}
+                    A new one is possible when one of them is over or deleted.
+                </p>
+            )}
 
             <Section title="About">
                 <div>
@@ -182,17 +201,12 @@ export default function EventForm({initialValue, submitText, submit, countries}:
                     />
                 </div>
                 <div>
-                    <label className={labelClass} htmlFor="ef-thumbnail">Picture link <span className="text-neutral-600">(optional, must start with https://)</span></label>
-                    <input
-                        id="ef-thumbnail"
-                        className={inputClass + (errors.thumbnail ? " border-red-500" : "")}
-                        placeholder="https://..."
-                        inputMode="url"
-                        {...register("thumbnail", {
-                            validate: value => !value || value.startsWith("https://") || "The link must start with https://",
-                        })}
+                    <label className={labelClass} htmlFor="ef-picture">Picture <span className="text-neutral-600">(optional)</span></label>
+                    <PictureUpload
+                        value={thumbnail}
+                        onChange={url => setValue("thumbnail", url)}
+                        onBusyChange={setPictureBusy}
                     />
-                    {errors.thumbnail && <p className="mt-1 text-xs text-red-400">{errors.thumbnail.message}</p>}
                 </div>
             </Section>
 
@@ -303,15 +317,17 @@ export default function EventForm({initialValue, submitText, submit, countries}:
             </Section>
 
             <Section title="When">
-                <Toggle
-                    name="series"
-                    value={isSeries}
-                    onChange={changeSeries}
-                    options={[
-                        {value: false, label: "Single event", hint: isRoda ? "one day" : "one day or several days in a row"},
-                        {value: true, label: "Series", hint: "several days, one event"},
-                    ]}
-                />
+                {isRoda && (
+                    <Toggle
+                        name="series"
+                        value={isSeries}
+                        onChange={changeSeries}
+                        options={[
+                            {value: false, label: "Single event"},
+                            {value: true, label: "Series"},
+                        ]}
+                    />
+                )}
 
                 <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
                     <div>
@@ -326,18 +342,20 @@ export default function EventForm({initialValue, submitText, submit, countries}:
                             {calendarMode === "multi" && "Tap every day the event takes place. Tap a weekday name (e.g. Mon) to mark that weekday for the whole month."}
                         </p>
 
-                        {isRoda && (
-                            <div>
-                                <label className={labelClass} htmlFor="ef-time">Starts at{isSeries && " (same time for every day)"}</label>
-                                <input
-                                    id="ef-time"
-                                    type="time"
-                                    className={inputClass + " max-w-40" + (errors.startTime ? " border-red-500" : "")}
-                                    {...register("startTime", {validate: value => !isRoda || !!value || "Please set the start time."})}
-                                />
-                                {errors.startTime && <p className="mt-1 text-xs text-red-400">{errors.startTime.message}</p>}
-                            </div>
-                        )}
+                        <div>
+                            <label className={labelClass} htmlFor="ef-time">
+                                Starts at
+                                {isSeries && " (same time for every day)"}
+                                {!isRoda && endDate && " (on the first day)"}
+                            </label>
+                            <input
+                                id="ef-time"
+                                type="time"
+                                className={inputClass + " max-w-40" + (errors.startTime ? " border-red-500" : "")}
+                                {...register("startTime", {required: "Please set the start time."})}
+                            />
+                            {errors.startTime && <p className="mt-1 text-xs text-red-400">{errors.startTime.message}</p>}
+                        </div>
 
                         <div className="rounded-lg border border-neutral-800 bg-neutral-800/40 p-3" data-summary="dates">
                             {dates.length === 0 && <p className="text-sm text-neutral-500">No day chosen yet.</p>}
@@ -390,7 +408,7 @@ export default function EventForm({initialValue, submitText, submit, countries}:
 
             <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || pictureBusy}
                 className="cursor-pointer rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-amber-400 disabled:cursor-wait disabled:opacity-60"
             >
                 {isSubmitting ? "Saving ..." : submitText}

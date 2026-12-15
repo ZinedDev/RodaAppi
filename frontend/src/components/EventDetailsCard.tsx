@@ -100,7 +100,7 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                         )}
                     </div>
                 </div>
-                <img className="details__banner-img" src={capoEvent?.thumbnail} alt="Thumbnail"/>
+                {capoEvent.thumbnail && <img className="details__banner-img" src={capoEvent.thumbnail} alt=""/>}
                 <div className="details__banner-overlay">
                     <span className="details__value">
                         {capoEvent?.locationData.street} {capoEvent?.locationData.streetNumber}

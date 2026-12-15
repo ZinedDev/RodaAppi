@@ -96,7 +96,11 @@ Lokal dieselben Prüfungen: `mvn verify` im Ordner `backend`, `npm run lint` und
 - Wer ein Event ändern, löschen oder merken darf, entscheidet allein der Server anhand des Logins.
 - Alles unter `/api` ist gesperrt, solange es nicht ausdrücklich freigegeben ist.
 - Schreibende Anfragen brauchen ein CSRF-Token (Cookie `XSRF-TOKEN`, Header `X-XSRF-TOKEN`; axios macht das automatisch).
-- Eingaben werden geprüft und begrenzt (Längen, Anzahl Events pro Tag, Bild-Links nur über https).
+- Eingaben werden geprüft und begrenzt (Längen, Anzahl Termine).
+- Pro Nutzer gleichzeitig höchstens 2 Rodas (einzeln oder als Serie) und 1 Workshop.
+- Bilder werden hochgeladen, fremde Bild-Links gibt es nicht. Der Browser verkleinert jedes Bild vorher
+  (groß höchstens 300 KB, klein für die Kacheln höchstens 100 KB). Der Server nimmt nur JPEG an,
+  höchstens 10 Bilder pro Nutzer und 1000 insgesamt, und löscht Bilder ohne Event nach einem Tag.
 - Von Google wird nur die Konto-ID und der Name gelesen, keine E-Mail-Adresse.
 
 ## Arbeitsweise

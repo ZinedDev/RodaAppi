@@ -20,14 +20,14 @@ import java.util.List;
 public record CapoEventRegDto(
         @NotBlank @Size(max = 120) String eventTitle,
         @Size(max = 5000) String eventDescription,
-        // optional; wenn gesetzt, nur ein https-Link ohne Leer- und Sonderzeichen, die CSS oder HTML aufbrechen könnten
-        @Size(max = 2048) @Pattern(regexp = "^$|^https://[^\\s\"'()<>\\\\]+$") String thumbnail,
+        // optional; wenn gesetzt, die Adresse eines vorher hochgeladenen Bildes (/api/images/...). Fremde Links gibt es nicht.
+        @Pattern(regexp = "^$|" + "^/api/images/[0-9a-f]{32}$") String thumbnail,
         @NotNull @Valid LocationData locationData,
         @NotNull CapoEventEnumType eventType,
-        // ein Termin = Einzel-Event, mehrere = Serie
+        // ein Termin = Einzel-Event, mehrere = Serie (nur Rodas)
         @NotEmpty @Size(max = 60) List<@NotNull LocalDate> dates,
-        // Pflicht bei Rodas, bei Workshops ohne Bedeutung
+        // Pflicht; beim Workshop gilt sie für den ersten Tag
         LocalTime startTime,
-        // nur bei Workshops mit genau einem Termin: letzter Tag
+        // nur bei Workshops: letzter Tag, wenn er über mehrere Tage geht
         LocalDate endDate) {
 }

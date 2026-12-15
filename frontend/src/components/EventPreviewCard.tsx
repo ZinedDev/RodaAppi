@@ -2,6 +2,7 @@ import type {CapoEventType} from "../types/CapoEvent.ts";
 import "../styles/CapoEventPreviewCard.css"
 import "../index.css"
 import {formatEventWhen} from "../utility/Helpers.ts";
+import {smallPictureUrl} from "../utility/Images.ts";
 import * as React from "react";
 import {useAuth} from "../context/AuthContext.ts";
 import {useEvents} from "../context/EventContext.ts";
@@ -84,7 +85,7 @@ export default function EventPreviewCard({
                     handleOpenDetails();
                 }
             }}
-            style={capoEvent?.thumbnail ? {backgroundImage: `url("${capoEvent.thumbnail}")`} : undefined}
+            style={capoEvent?.thumbnail ? {backgroundImage: `url("${smallPictureUrl(capoEvent.thumbnail)}")`} : undefined}
             className={"relative min-h-100 max-sm:min-h-60 overflow-hidden rounded-lg border-2 border-gray-500 transition-colors duration-500 bg-zinc-300 bg-cover bg-center bg-blend-multiply text-zinc-200 "
                 + (bIsOver ? "cursor-default grayscale opacity-50" : "cursor-pointer hover:border-yellow-600 hover:bg-zinc-50")}
         >

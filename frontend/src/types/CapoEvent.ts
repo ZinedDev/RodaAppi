@@ -21,7 +21,7 @@ export type CapoEvent = {
     locationData: LocationDataType,
     eventType: CapoEventEnumType,
     dates: string[],
-    // only for rodas
+    // start time; for a workshop it belongs to the first day
     startTime: string | null,
     // only for workshops that last several days
     endDate: string | null,
@@ -51,11 +51,19 @@ export type EventFormValue = {
     thumbnail: string,
     locationData: LocationDataType,
     eventType: "RODA" | "WORKSHOP",
-    // false: one date (a workshop may last several days), true: several dates picked in the calendar
+    // false: one date (a workshop may last several days), true: several dates picked in the calendar (rodas only)
     isSeries: boolean,
     dates: string[],
     startTime: string,
     endDate: string
+}
+
+// how many running events the logged-in user has and may have
+export type EventLimits = {
+    rodas: number,
+    maxRodas: number,
+    workshops: number,
+    maxWorkshops: number
 }
 
 export type NotificationType = "EVENT_CHANGED" | "EVENT_DELETED";

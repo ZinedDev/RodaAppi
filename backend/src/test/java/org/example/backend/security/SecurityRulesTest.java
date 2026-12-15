@@ -52,7 +52,7 @@ class SecurityRulesTest {
     private final CapoEvent ownersEvent = TestEvents.roda("ev1", OWNER, "Roda Hamburg", inDays(30));
 
     private static String validEvent() {
-        return json("RODA", "Roda Aberta", "https://example.com/pic.jpg", "19:00", null, inDays(40));
+        return json("RODA", "Roda Aberta", "", "19:00", null, inDays(40));
     }
 
     @BeforeEach
@@ -202,18 +202,15 @@ class SecurityRulesTest {
     }
 
     @Test
-    void create_isLimitedPerUserPerDay() throws Exception {
-        // ownersEvent aus setUp zählt bereits als 1 neues Event von heute
-        for (int i = 0; i < 19; i++) {
-            String body = rodaJson("Roda " + i, inDays(50 + i));
-            mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
-                            .contentType(MediaType.APPLICATION_JSON).content(body))
-                    .andExpect(status().isCreated());
-        }
+    void create_isLimitedToAFewEventsPerUserAtTheSameTime() throws Exception {
+        // ownersEvent aus setUp ist bereits eine laufende Roda; eine zweite geht, die dritte nicht
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda 2", inDays(50))))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON).content(validEvent()))
-                .andExpect(status().isTooManyRequests());
+                .andExpect(status().isConflict());
     }
 
     // --- Favoriten und Suche ---

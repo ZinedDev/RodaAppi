@@ -116,13 +116,48 @@ class CapoEventControllerTest {
     }
 
     @Test
-    void create_workshopOverSeveralDays_hasEndDateButNoTime() throws Exception {
+    void create_workshopOverSeveralDays_hasEndDateAndStartTime() throws Exception {
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json("WORKSHOP", "Batizado", "", null, inDays(9), inDays(7))))
+                        .content(json("WORKSHOP", "Batizado", "", "10:00", inDays(9), inDays(7))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.endDate").value(inDays(9).toString()))
-                .andExpect(jsonPath("$.startTime").isEmpty());
+                .andExpect(jsonPath("$.startTime").value("10:00:00"));
+
+        // ein Workshop ist nie eine Serie
+        mockMvc.perform(post("/api/capoevent").with(asUser(FAN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("WORKSHOP", "Serie", "", "10:00", null, inDays(7), inDays(14))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void create_isLimitedToTwoRodasAndOneWorkshopAtTheSameTime() throws Exception {
+        for (String title : List.of("Roda 1", "Roda 2")) {
+            mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                            .contentType(MediaType.APPLICATION_JSON).content(rodaJson(title, inDays(3), inDays(10))))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda 3", inDays(3))))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(json("WORKSHOP", "Workshop 1", "", "10:00", null, inDays(5))))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
+                        .contentType(MediaType.APPLICATION_JSON).content(json("WORKSHOP", "Workshop 2", "", "10:00", null, inDays(6))))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/capoevent/limits").with(asUser(OWNER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rodas").value(2))
+                .andExpect(jsonPath("$.maxRodas").value(2))
+                .andExpect(jsonPath("$.workshops").value(1))
+                .andExpect(jsonPath("$.maxWorkshops").value(1));
+        mockMvc.perform(get("/api/capoevent/limits")).andExpect(status().isUnauthorized());
+
+        assertEquals(3, capoEventRepo.count());
     }
 
     @Test

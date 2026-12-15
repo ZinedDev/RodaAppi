@@ -1,5 +1,6 @@
 import axios from "axios";
-import type {CapoEvent, CapoEventType, EventFormValue, EventRegDto} from "../../types/CapoEvent.ts";
+import {useEffect, useState} from "react";
+import type {CapoEvent, CapoEventType, EventFormValue, EventLimits, EventRegDto} from "../../types/CapoEvent.ts";
 import EventForm from "../EventForm.tsx";
 import FrameModal from "./FrameModal.tsx";
 import {useAuth} from "../../context/AuthContext.ts";
@@ -8,6 +9,7 @@ import type {CountryData} from "../../types/GeoData.ts";
 import {useNavigate} from "react-router-dom";
 import {useEvents} from "../../context/EventContext.ts";
 import {formatTime} from "../../utility/Helpers.ts";
+import {fetchEventLimits} from "../../utility/AxiosUtilities.ts";
 
 type EventModalProps = {
     bOpen: boolean;
@@ -20,25 +22,26 @@ type EventModalProps = {
 // what the user reads when the server says no
 function errorMessage(error: unknown): string {
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    if (status === 400) return "The server did not accept this event. Please check the days, the time and the picture link.";
+    if (status === 400) return "The server did not accept this event. Please check the days, the time and the picture.";
     if (status === 401) return "You are not logged in any more. Please log in again.";
     if (status === 404) return "This event does not exist any more.";
-    if (status === 429) return "You have reached the limit of new events for today. Please try again tomorrow.";
+    if (status === 409) return "You already have the maximum of running events of this kind (2 rodas, 1 workshop). Delete one or wait until it is over.";
     return "Could not save the event. Please try again.";
 }
 
 function toRegDto(value: EventFormValue): EventRegDto {
     const isRoda = value.eventType === "RODA";
     const dates = [...new Set(value.dates)].sort((a, b) => a.localeCompare(b));
-    const hasEnd = !isRoda && !value.isSeries && value.endDate !== "" && value.endDate > dates[0];
+    const isSeries = isRoda && value.isSeries;
+    const hasEnd = !isRoda && value.endDate !== "" && value.endDate > dates[0];
     return {
         eventTitle: value.eventTitle.trim(),
         eventDescription: value.eventDescription,
         thumbnail: value.thumbnail.trim(),
         locationData: value.locationData,
         eventType: value.eventType,
-        dates: value.isSeries ? dates : dates.slice(0, 1),
-        startTime: isRoda ? value.startTime : null,
+        dates: isSeries ? dates : dates.slice(0, 1),
+        startTime: value.startTime,
         endDate: hasEnd ? value.endDate : null,
     };
 }
@@ -49,6 +52,32 @@ export default function EventModal({bOpen, event, setCapoEvent, onClose, countri
     const nav = useNavigate();
 
     const isEditMode = !!event;
+    const userId = user?.id ?? null;
+
+    // how many rodas and workshops the user already has online; "failed" lets the form open anyway (the server checks again)
+    const [limits, setLimits] = useState<EventLimits | "failed" | null>(null);
+
+    useEffect(() => {
+        if (!bOpen || !userId) return;
+        let active = true;
+        fetchEventLimits()
+            .then(result => {
+                if (active) setLimits(result);
+            })
+            .catch(() => {
+                if (active) setLimits("failed");
+            });
+        return () => {
+            active = false;
+        };
+    }, [bOpen, userId]);
+
+    const known = limits !== null && limits !== "failed" ? limits : null;
+    // the kind an event already has stays possible when editing it
+    const canPublish = {
+        RODA: event?.eventType === "RODA" || !known || known.rodas < known.maxRodas,
+        WORKSHOP: event?.eventType === "WORKSHOP" || !known || known.workshops < known.maxWorkshops,
+    };
 
     async function submit(value: EventFormValue) {
         if (!user?.id) {
@@ -87,16 +116,16 @@ export default function EventModal({bOpen, event, setCapoEvent, onClose, countri
             specifics: event.locationData?.specifics ?? "",
         },
         eventType: event.eventType === "WORKSHOP" ? "WORKSHOP" : "RODA",
-        isSeries: event.dates.length > 1,
+        isSeries: event.eventType !== "WORKSHOP" && event.dates.length > 1,
         dates: event.dates,
-        startTime: formatTime(event.startTime),
+        startTime: formatTime(event.startTime) || "10:00",
         endDate: event.endDate ?? "",
     } : {
         eventTitle: "",
         eventDescription: "",
         thumbnail: "",
         locationData: {country: "", state: "", city: "", street: "", streetNumber: "", specifics: ""},
-        eventType: "RODA",
+        eventType: canPublish.RODA ? "RODA" : "WORKSHOP",
         isSeries: false,
         dates: [],
         startTime: "19:00",
@@ -107,12 +136,22 @@ export default function EventModal({bOpen, event, setCapoEvent, onClose, countri
         <AnimatePresence>
             {user && bOpen && (
                 <FrameModal title={isEditMode ? "Edit event" : "New event"} open={bOpen} onClose={onClose}>
-                    <EventForm
-                        submitText={isEditMode ? "Save changes" : "Publish event"}
-                        initialValue={initialValue}
-                        submit={submit}
-                        countries={countries}
-                    />
+                    {limits === null && <p className="py-6 text-center text-sm text-neutral-400">Loading ...</p>}
+                    {limits !== null && !canPublish.RODA && !canPublish.WORKSHOP && (
+                        <p className="py-6 text-center text-sm text-neutral-200" data-limit-reached>
+                            You already have 2 rodas and 1 workshop online. That is the maximum.
+                            You can publish a new event when one of them is over or deleted.
+                        </p>
+                    )}
+                    {limits !== null && (canPublish.RODA || canPublish.WORKSHOP) && (
+                        <EventForm
+                            submitText={isEditMode ? "Save changes" : "Publish event"}
+                            initialValue={initialValue}
+                            submit={submit}
+                            countries={countries}
+                            canPublish={canPublish}
+                        />
+                    )}
                     {isEditMode && (
                         <p className="mt-3 text-center text-xs text-neutral-500">
                             People who bookmarked this event get a note that it was changed.

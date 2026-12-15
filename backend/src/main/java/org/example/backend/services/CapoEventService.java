@@ -2,6 +2,7 @@ package org.example.backend.services;
 
 import org.example.backend.dto.CapoEventDto;
 import org.example.backend.dto.CapoEventRegDto;
+import org.example.backend.dto.EventLimitsDto;
 import org.example.backend.enums.CapoEventEnumType;
 import org.example.backend.enums.NotificationType;
 import org.example.backend.models.CapoEvent;
@@ -25,18 +26,22 @@ public class CapoEventService {
     static final int MAX_DATES_PER_EVENT = 60;
     static final int MAX_EVENT_DURATION_DAYS = 31;
     static final int MAX_DAYS_IN_FUTURE = 3 * 365;
-    static final int MAX_NEW_EVENTS_PER_USER_PER_DAY = 20;
+    // so viele laufende Events darf ein Nutzer gleichzeitig haben (eine Serie zählt als ein Event)
+    public static final int MAX_ACTIVE_RODAS_PER_USER = 2;
+    public static final int MAX_ACTIVE_WORKSHOPS_PER_USER = 1;
 
     private final CapoEventRepository capoEventRepo;
     private final BookmarkCleanupService bookmarkCleanupService;
     private final NotificationService notificationService;
+    private final EventImageService imageService;
     private final Clock clock;
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
-                            NotificationService notificationService, Clock clock) {
+                            NotificationService notificationService, EventImageService imageService, Clock clock) {
         this.capoEventRepo = repo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationService = notificationService;
+        this.imageService = imageService;
         this.clock = clock;
     }
 
@@ -98,27 +103,27 @@ public class CapoEventService {
             }
         }
 
-        LocalTime startTime = null;
+        // Rodas und Workshops beginnen zu einer Uhrzeit (beim Workshop gilt sie für den ersten Tag)
+        if (regDto.startTime() == null) {
+            throw new IllegalArgumentException("an event needs a start time");
+        }
+        LocalTime startTime = regDto.startTime().withSecond(0).withNano(0);
         LocalDate endDate = null;
 
-        if (regDto.eventType() == CapoEventEnumType.RODA) {
-            // Rodas haben eine Uhrzeit, aber kein Ende
-            if (regDto.startTime() == null) {
-                throw new IllegalArgumentException("a roda needs a start time");
-            }
-            startTime = regDto.startTime().withSecond(0).withNano(0);
-        } else if (regDto.endDate() != null && !regDto.endDate().equals(dates.getFirst())) {
-            // Workshops haben keine Uhrzeit; ein Enddatum gibt es nur beim Einzel-Termin
+        if (regDto.eventType() == CapoEventEnumType.WORKSHOP) {
+            // ein Workshop ist immer ein Einzel-Event, kann aber über mehrere Tage gehen
             if (dates.size() > 1) {
-                throw new IllegalArgumentException("an end date is only possible for a single date");
+                throw new IllegalArgumentException("a workshop cannot be a series");
             }
-            if (regDto.endDate().isBefore(dates.getFirst())) {
-                throw new IllegalArgumentException("endDate cannot be before the start date");
+            if (regDto.endDate() != null && !regDto.endDate().equals(dates.getFirst())) {
+                if (regDto.endDate().isBefore(dates.getFirst())) {
+                    throw new IllegalArgumentException("endDate cannot be before the start date");
+                }
+                if (regDto.endDate().isAfter(dates.getFirst().plusDays(MAX_EVENT_DURATION_DAYS))) {
+                    throw new IllegalArgumentException("an event cannot last longer than " + MAX_EVENT_DURATION_DAYS + " days");
+                }
+                endDate = regDto.endDate();
             }
-            if (regDto.endDate().isAfter(dates.getFirst().plusDays(MAX_EVENT_DURATION_DAYS))) {
-                throw new IllegalArgumentException("an event cannot last longer than " + MAX_EVENT_DURATION_DAYS + " days");
-            }
-            endDate = regDto.endDate();
         }
 
         LocalDateTime expiresAt = EventSchedule.expiresAt(regDto.eventType(), dates, startTime, endDate);
@@ -127,6 +132,36 @@ public class CapoEventService {
         }
 
         return new Schedule(dates, startTime, endDate, expiresAt);
+    }
+
+    // Wie viele noch laufende Events (nicht beendet) der Nutzer von jeder Art hat; ignoredEventId zählt nicht mit
+    private long countActive(String userId, CapoEventEnumType type, String ignoredEventId) {
+        LocalDateTime now = now();
+        return capoEventRepo.findAllByCreatorId(userId).stream()
+                .filter(event -> event.eventType() == type)
+                .filter(event -> !event.id().equals(ignoredEventId))
+                .filter(event -> !EventSchedule.isOver(event, now))
+                .count();
+    }
+
+    private void checkActiveLimit(String userId, CapoEventEnumType type, String ignoredEventId) {
+        int max = type == CapoEventEnumType.WORKSHOP ? MAX_ACTIVE_WORKSHOPS_PER_USER : MAX_ACTIVE_RODAS_PER_USER;
+        if (countActive(userId, type, ignoredEventId) >= max) {
+            throw new ActiveLimitExceededException("cannot have more than " + max + " active events of type " + type);
+        }
+    }
+
+    public EventLimitsDto getLimits(String userId) {
+        return new EventLimitsDto(
+                (int) countActive(userId, CapoEventEnumType.RODA, null), MAX_ACTIVE_RODAS_PER_USER,
+                (int) countActive(userId, CapoEventEnumType.WORKSHOP, null), MAX_ACTIVE_WORKSHOPS_PER_USER);
+    }
+
+    // ein Bild muss vorher vom selben Nutzer hochgeladen worden sein; fremde Links gibt es nicht
+    private void checkThumbnail(String thumbnail, String userId) {
+        if (!imageService.isUsableBy(thumbnail, userId)) {
+            throw new IllegalArgumentException("thumbnail must be an image uploaded by the same user");
+        }
     }
 
     // userId und userName kommen aus dem Login, nie aus dem Formular
@@ -140,13 +175,10 @@ public class CapoEventService {
         }
 
         Schedule schedule = validateSchedule(regDto, List.of());
+        checkThumbnail(regDto.thumbnail(), userId);
+        checkActiveLimit(userId, regDto.eventType(), null);
 
         LocalDateTime now = now();
-        long createdToday = capoEventRepo.countByCreatorIdAndCreatedAtAfter(userId, now.minusDays(1));
-        if (createdToday >= MAX_NEW_EVENTS_PER_USER_PER_DAY) {
-            throw new CreationLimitExceededException("cannot create more than " + MAX_NEW_EVENTS_PER_USER_PER_DAY + " events per day");
-        }
-
         return capoEventRepo.save(new CapoEvent(
                 createId(), userId, userName,
                 regDto.eventTitle(), regDto.eventDescription(), regDto.thumbnail(), regDto.locationData(),
@@ -165,6 +197,12 @@ public class CapoEventService {
                 .orElseThrow(() -> new NoSuchElementException("cannot find event " + eventId + " of user " + userId));
 
         Schedule schedule = validateSchedule(regDto, existing.dates());
+        if (!Objects.equals(regDto.thumbnail(), existing.thumbnail())) {
+            checkThumbnail(regDto.thumbnail(), userId);
+        }
+        if (regDto.eventType() != existing.eventType()) {
+            checkActiveLimit(userId, regDto.eventType(), existing.id());
+        }
 
         CapoEvent updated = capoEventRepo.save(existing
                 .withEventTitle(regDto.eventTitle())
