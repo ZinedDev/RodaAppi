@@ -1,7 +1,9 @@
 package org.example.backend.controllers;
 
 import org.example.backend.models.EventImage;
+import org.example.backend.repositories.AppUserRepository;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.testsupport.TestUsers;
 import org.example.backend.repositories.EventImageRepository;
 import org.example.backend.services.EventExpiryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,10 +47,15 @@ class ImageControllerTest {
     @Autowired
     private CapoEventRepository capoEventRepo;
     @Autowired
+    private AppUserRepository appUserRepo;
+    @Autowired
     private EventExpiryService expiryService;
 
     @BeforeEach
     void setUp() {
+        appUserRepo.deleteAll();
+        TestUsers.withUsername(appUserRepo, OWNER, "Owner");
+        TestUsers.withUsername(appUserRepo, OTHER, "Other");
         imageRepo.deleteAll();
         capoEventRepo.deleteAll();
     }

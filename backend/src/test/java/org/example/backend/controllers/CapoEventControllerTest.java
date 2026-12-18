@@ -3,7 +3,9 @@ package org.example.backend.controllers;
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.BookmarkContainerRepository;
+import org.example.backend.repositories.AppUserRepository;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.testsupport.TestUsers;
 import org.example.backend.repositories.NotificationRepository;
 import org.example.backend.services.EventExpiryService;
 import org.example.backend.testsupport.TestEvents;
@@ -45,6 +47,8 @@ class CapoEventControllerTest {
     @Autowired
     private CapoEventRepository capoEventRepo;
     @Autowired
+    private AppUserRepository appUserRepo;
+    @Autowired
     private BookmarkContainerRepository bookmarkRepo;
     @Autowired
     private NotificationRepository notificationRepo;
@@ -53,6 +57,9 @@ class CapoEventControllerTest {
 
     @BeforeEach
     void setUp() {
+        appUserRepo.deleteAll();
+        TestUsers.withUsername(appUserRepo, OWNER, "Owner");
+        TestUsers.withUsername(appUserRepo, FAN, "Fan");
         capoEventRepo.deleteAll();
         bookmarkRepo.deleteAll();
         notificationRepo.deleteAll();
@@ -282,5 +289,16 @@ class CapoEventControllerTest {
 
         assertEquals(1, capoEventRepo.count());
         assertEquals(List.of("keep"), bookmarkRepo.findById(FAN).orElseThrow().bookmarkedIds());
+    }
+
+    @Test
+    void create_needsAChosenUsername_andEventsShowOnlyThatName() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser("nameless")).contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda", inDays(5))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.reason").value("USERNAME_REQUIRED"));
+
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER)).contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda", inDays(5))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.creatorName").value("Owner"));
     }
 }

@@ -17,8 +17,8 @@ import java.util.List;
 @Document(collection = "events")
 public record CapoEvent(
         @Id String id,
+        // Konto-Nummer der Person, die das Event angelegt hat (wird nie öffentlich gezeigt)
         String creatorId,
-        String creatorName,
         String eventTitle,
         String eventDescription,
         String thumbnail,

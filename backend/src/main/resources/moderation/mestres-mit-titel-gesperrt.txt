@@ -1,0 +1,58 @@
+# Namen bekannter Mestres, die nur zusammen mit einem Titel gesperrt sind
+# (z. B. "Mestre Pequeno"), weil viele normale Capoeiristas den Spitznamen allein tragen.
+# Ein Name pro Zeile. Groß-/Kleinschreibung, Akzente, Leerzeichen und Bindestriche spielen keine Rolle.
+
+Pequeno
+Grande
+Curió
+Moraes
+Camisa
+Nenel
+Itapoan
+Decânio
+Gato
+Gato Preto
+Bigodinho
+Boca Rica
+Traíra
+Caiçara
+Noronha
+Leopoldina
+Ananias
+Brasília
+Waldemar
+Valdemar
+Ezequiel
+Bobó
+Jogo de Dentro
+Plínio
+Pé de Chumbo
+Nô
+Pelé
+Peixinho
+Burguês
+Sombra
+Paulão
+Ramos
+Barrão
+Mão Branca
+Boa Gente
+Poloca
+Janja
+Paulinha
+Gegê
+Marrom
+Lua Rasta
+Atenilo
+Squisito
+Beija-Flor
+Cueca
+Medicina
+Bola Sete
+Valmir
+Dentinho
+Lobão
+Gladson
+Besouro
+Cobrinha
+Jean Grandi

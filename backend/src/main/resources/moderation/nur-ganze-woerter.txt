@@ -1,0 +1,70 @@
+# Wörter, die in Event-Texten und Nutzernamen nicht vorkommen dürfen, aber nur als ganzes Wort.
+# (Kurze Wörter, die sonst in harmlosen Wörtern stecken: "arsch" in "Marsch", "cock" in "Cocktail".)
+# Ein Wort pro Zeile, klein geschrieben, ohne Akzente (ã, ç, ß werden vorher zu a, c, ss).
+# Mehrere Wörter in einer Zeile (z. B. "sieg heil") werden als Wortfolge gesucht.
+# Capoeira-Begriffe wie "macaco", "rabo de arraia", "negativa" absichtlich NICHT aufnehmen.
+
+# Deutsch
+arsch
+hure
+huren
+nutte
+nutten
+neger
+spast
+spasti
+missgeburt
+missgeburten
+sieg heil
+heil hitler
+
+# Englisch
+shit
+cunt
+cunts
+cock
+pussy
+whore
+whores
+slut
+sluts
+retard
+retards
+bastard
+white power
+
+# Portugiesisch
+porra
+caralho
+buceta
+puta
+putas
+viado
+viados
+merda
+foda
+foder
+fdp
+vagabunda
+arrombado
+otario
+
+# Spanisch
+mierda
+cabron
+pendejo
+maricon
+
+# Spam und fremde Zwecke
+sex
+xxx
+porno
+escort
+casino
+viagra
+cialis
+onlyfans
+crypto
+krypto
+bitcoin
+forex

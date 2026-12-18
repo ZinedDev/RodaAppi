@@ -3,6 +3,10 @@ package org.example.backend.security;
 import org.example.backend.models.AppUser;
 import org.example.backend.services.AppUserService;
 import org.example.backend.dto.LoginProviderDto;
+import org.example.backend.dto.MeDto;
+import org.example.backend.dto.UsernameDto;
+import org.example.backend.services.UsernameRejectedException;
+import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -10,12 +14,15 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -51,7 +58,7 @@ public class AuthController {
     }
 
     @GetMapping
-    public ResponseEntity<AppUser> getMe(@AuthenticationPrincipal OAuth2User user) {
+    public ResponseEntity<MeDto> getMe(@AuthenticationPrincipal OAuth2User user) {
 
         String userId = CurrentUser.idOrNull(user);
         if(userId == null){
@@ -63,6 +70,27 @@ public class AuthController {
             return ResponseEntity.notFound().build();
         }
 
-        return ResponseEntity.ok(foundUser);
+        return ResponseEntity.ok(toMe(foundUser));
+    }
+
+    /**
+     * Eigenen öffentlichen Nutzernamen wählen oder ändern.
+     * Bei Ablehnung: 400 mit {"reason": "TOO_SHORT" | "TOO_LONG" | "INVALID_CHARACTERS" | "NOT_ALLOWED" | "TAKEN" | "TOO_SOON"}.
+     */
+    @PutMapping("/username")
+    public ResponseEntity<Object> setUsername(@AuthenticationPrincipal OAuth2User user, @RequestBody UsernameDto dto) {
+        String userId = CurrentUser.idOrNull(user);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            return ResponseEntity.ok(toMe(appUserService.setUsername(userId, dto == null ? null : dto.username())));
+        } catch (UsernameRejectedException e) {
+            return ResponseEntity.badRequest().body(Map.of("reason", e.reason().name()));
+        }
+    }
+
+    private MeDto toMe(AppUser user) {
+        return new MeDto(user.id(), user.username(), appUserService.usernameChangeAllowedFrom(user));
     }
 }

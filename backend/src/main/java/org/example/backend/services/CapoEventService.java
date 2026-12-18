@@ -17,10 +17,12 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 @Service
 public class CapoEventService {
@@ -37,6 +39,7 @@ public class CapoEventService {
     private final BookmarkCleanupService bookmarkCleanupService;
     private final NotificationService notificationService;
     private final EventImageService imageService;
+    private final AppUserService appUserService;
     private final Clock clock;
 
     // Sperren pro Person, damit parallele Anfragen das Limit nicht überspringen
@@ -47,11 +50,13 @@ public class CapoEventService {
     }
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
-                            NotificationService notificationService, EventImageService imageService, Clock clock) {
+                            NotificationService notificationService, EventImageService imageService,
+                            AppUserService appUserService, Clock clock) {
         this.capoEventRepo = repo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationService = notificationService;
         this.imageService = imageService;
+        this.appUserService = appUserService;
         this.clock = clock;
     }
 
@@ -69,12 +74,15 @@ public class CapoEventService {
 
     // viewerId: ID der eingeloggten Person (aus dem Login) oder null
     public CapoEventDto toDto(CapoEvent event, String viewerId) {
-        return CapoEventDto.from(event, now(), viewerId);
+        return CapoEventDto.from(event, now(), viewerId, appUserService.usernameOf(event.creatorId()));
     }
 
     public List<CapoEventDto> toDtos(List<CapoEvent> events, String viewerId) {
         LocalDateTime now = now();
-        return events.stream().map(event -> CapoEventDto.from(event, now, viewerId)).toList();
+        // Nutzernamen aller Ersteller mit einer Datenbank-Abfrage holen; so sieht man immer den aktuellen Namen
+        Map<String, String> names = appUserService.usernamesOf(
+                events.stream().map(CapoEvent::creatorId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        return events.stream().map(event -> CapoEventDto.from(event, now, viewerId, names.get(event.creatorId()))).toList();
     }
 
     // höchstens so viele Events pro Seite der Event-Liste
@@ -182,8 +190,8 @@ public class CapoEventService {
         }
     }
 
-    // userId und userName kommen aus dem Login, nie aus dem Formular
-    public CapoEvent createCapoEvent(String userId, String userName, CapoEventRegDto regDto) {
+    // userId kommt aus dem Login, nie aus dem Formular
+    public CapoEvent createCapoEvent(String userId, CapoEventRegDto regDto) {
 
         if (userId == null || userId.isBlank()) {
             throw new IllegalArgumentException("cannot create an event without a user");
@@ -197,7 +205,7 @@ public class CapoEventService {
 
         LocalDateTime now = now();
         CapoEvent newEvent = new CapoEvent(
-                createId(), userId, userName,
+                createId(), userId,
                 regDto.eventTitle(), regDto.eventDescription(), regDto.thumbnail(), regDto.locationData(),
                 regDto.eventType(), schedule.dates(), schedule.startTime(), schedule.endDate(), schedule.expiresAt(),
                 now);

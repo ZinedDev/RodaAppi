@@ -23,25 +23,4 @@ public final class CurrentUser {
         String name = principal.getName();
         return (name == null || name.isBlank()) ? null : name;
     }
-
-    /**
-     * Öffentlich sichtbarer Anzeigename: bei GitHub der Benutzername (login),
-     * bei Google nur der Vorname (given_name), damit nicht der volle Klarname bei Events steht.
-     */
-    public static String displayName(OAuth2User principal) {
-        if (principal == null) {
-            return null;
-        }
-        for (String attribute : new String[]{"login", "given_name", "name"}) {
-            Object value = principal.getAttribute(attribute);
-            if (value != null && !value.toString().isBlank()) {
-                return limit(value.toString().trim());
-            }
-        }
-        return "Capoeirista";
-    }
-
-    private static String limit(String name) {
-        return name.length() > 60 ? name.substring(0, 60) : name;
-    }
 }

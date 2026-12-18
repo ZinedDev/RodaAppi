@@ -7,6 +7,7 @@ import org.example.backend.dto.CapoEventRegDto;
 import org.example.backend.security.CurrentUser;
 import org.example.backend.dto.EventLimitsDto;
 import org.example.backend.services.ActiveLimitExceededException;
+import org.example.backend.services.AppUserService;
 import org.example.backend.services.CapoEventService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 @RestController
@@ -22,9 +24,16 @@ import java.util.NoSuchElementException;
 public class CapoEventController {
 
     private final CapoEventService capoEventService;
+    private final AppUserService appUserService;
 
-    public CapoEventController(CapoEventService capoEventService) {
+    public CapoEventController(CapoEventService capoEventService, AppUserService appUserService) {
         this.capoEventService = capoEventService;
+        this.appUserService = appUserService;
+    }
+
+    // Events anlegen und ändern geht erst, wenn die Person einen eigenen Nutzernamen gewählt hat
+    private ResponseEntity<Object> usernameRequired() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("reason", "USERNAME_REQUIRED"));
     }
 
     // seitenweise, neueste zuerst: ?page=0&size=50 (höchstens 50 pro Seite)
@@ -57,16 +66,19 @@ public class CapoEventController {
     }
 
     @PostMapping()
-    public ResponseEntity<CapoEventDto> create(@AuthenticationPrincipal OAuth2User principal, @Valid @RequestBody CapoEventRegDto regDto) {
+    public ResponseEntity<Object> create(@AuthenticationPrincipal OAuth2User principal, @Valid @RequestBody CapoEventRegDto regDto) {
 
         String userId = CurrentUser.idOrNull(principal);
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
+        if (!appUserService.hasUsername(userId)) {
+            return usernameRequired();
+        }
 
         try {
             // Ersteller kommt immer aus dem Login, nie aus dem Formular
-            CapoEvent newEvent = capoEventService.createCapoEvent(userId, CurrentUser.displayName(principal), regDto);
+            CapoEvent newEvent = capoEventService.createCapoEvent(userId, regDto);
             return ResponseEntity.status(HttpStatus.CREATED).body(capoEventService.toDto(newEvent, userId));
         }
         catch (IllegalArgumentException _) {
@@ -79,11 +91,14 @@ public class CapoEventController {
     }
 
     @PutMapping("/{eventId}")
-    public ResponseEntity<CapoEventDto> update(@AuthenticationPrincipal OAuth2User principal, @PathVariable String eventId, @Valid @RequestBody CapoEventRegDto regDto) {
+    public ResponseEntity<Object> update(@AuthenticationPrincipal OAuth2User principal, @PathVariable String eventId, @Valid @RequestBody CapoEventRegDto regDto) {
 
         String userId = CurrentUser.idOrNull(principal);
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (!appUserService.hasUsername(userId)) {
+            return usernameRequired();
         }
 
         try {

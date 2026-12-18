@@ -26,26 +26,4 @@ class CurrentUserTest {
         assertEquals("123", CurrentUser.idOrNull(user(Map.of("id", 123, "login", "chiko"), "id")));
         assertEquals("108204268033311374519", CurrentUser.idOrNull(user(Map.of("sub", "108204268033311374519"), "sub")));
     }
-
-    @Test
-    void displayName_usesGithubLogin() {
-        assertEquals("chiko", CurrentUser.displayName(user(Map.of("id", 123, "login", "chiko", "name", "Real Name"), "id")));
-    }
-
-    @Test
-    void displayName_usesOnlyFirstName_forGoogle() {
-        OAuth2User google = user(Map.of("sub", "1", "given_name", "Ana", "name", "Ana Silva"), "sub");
-        assertEquals("Ana", CurrentUser.displayName(google));
-    }
-
-    @Test
-    void displayName_fallsBack_whenNoNameIsKnown() {
-        assertEquals("Capoeirista", CurrentUser.displayName(user(Map.of("sub", "1"), "sub")));
-    }
-
-    @Test
-    void displayName_isLimitedInLength() {
-        OAuth2User longName = user(Map.of("sub", "1", "name", "x".repeat(200)), "sub");
-        assertEquals(60, CurrentUser.displayName(longName).length());
-    }
 }

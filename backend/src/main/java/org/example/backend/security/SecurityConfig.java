@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/geodata/**").permitAll()
 
                         // nur für eingeloggte Nutzer
+                        .requestMatchers(HttpMethod.PUT, "/api/auth/username").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/capoevent").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/capoevent/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/capoevent/*").authenticated()

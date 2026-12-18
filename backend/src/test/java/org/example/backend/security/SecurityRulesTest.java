@@ -3,7 +3,9 @@ package org.example.backend.security;
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.BookmarkContainerRepository;
+import org.example.backend.repositories.AppUserRepository;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.testsupport.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,8 @@ class SecurityRulesTest {
 
     @Autowired
     private CapoEventRepository capoEventRepo;
+    @Autowired
+    private AppUserRepository appUserRepo;
 
     @Autowired
     private BookmarkContainerRepository bookmarkRepo;
@@ -57,6 +61,9 @@ class SecurityRulesTest {
 
     @BeforeEach
     void setUp() {
+        appUserRepo.deleteAll();
+        TestUsers.withUsername(appUserRepo, OWNER, "Formiga");
+        TestUsers.withUsername(appUserRepo, ATTACKER, "Attacker");
         capoEventRepo.deleteAll();
         bookmarkRepo.deleteAll();
         capoEventRepo.save(ownersEvent);
@@ -65,25 +72,25 @@ class SecurityRulesTest {
     // --- ohne Login ---
 
     @Test
-    void publicEventData_containsNoLoginIdAndNoAccountName() throws Exception {
+    void publicEventData_containsNoLoginId_onlyTheChosenUsername() throws Exception {
         // Liste, Einzel-Event und Suche sind ohne Login abrufbar: sie dürfen nichts über die Person verraten
         mockMvc.perform(get("/api/capoevent"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("ev1"))
                 .andExpect(jsonPath("$[0].creatorId").doesNotExist())
-                .andExpect(jsonPath("$[0].creatorName").doesNotExist())
+                .andExpect(jsonPath("$[0].creatorName").value("Formiga"))
                 .andExpect(jsonPath("$[0].ownedByMe").value(false));
 
         mockMvc.perform(get("/api/capoevent/ev1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.creatorId").doesNotExist())
-                .andExpect(jsonPath("$.creatorName").doesNotExist());
+                .andExpect(jsonPath("$.creatorName").value("Formiga"));
 
         mockMvc.perform(post("/api/capoevent/filters/search").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].creatorId").doesNotExist())
-                .andExpect(jsonPath("$[0].creatorName").doesNotExist());
+                .andExpect(jsonPath("$[0].creatorName").value("Formiga"));
     }
 
     @Test

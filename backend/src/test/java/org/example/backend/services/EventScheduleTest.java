@@ -20,13 +20,13 @@ class EventScheduleTest {
 
     private static CapoEvent roda(LocalDate... dates) {
         List<LocalDate> list = List.of(dates);
-        return new CapoEvent("r", "u", "n", "Roda", "", "", null, CapoEventEnumType.RODA, list, SEVEN_PM, null,
+        return new CapoEvent("r", "u", "Roda", "", "", null, CapoEventEnumType.RODA, list, SEVEN_PM, null,
                 EventSchedule.expiresAt(CapoEventEnumType.RODA, list, SEVEN_PM, null), null);
     }
 
     private static CapoEvent workshop(LocalDate start, LocalDate end) {
         List<LocalDate> list = List.of(start);
-        return new CapoEvent("w", "u", "n", "Workshop", "", "", null, CapoEventEnumType.WORKSHOP, list, null, end,
+        return new CapoEvent("w", "u", "Workshop", "", "", null, CapoEventEnumType.WORKSHOP, list, null, end,
                 EventSchedule.expiresAt(CapoEventEnumType.WORKSHOP, list, null, end), null);
     }
 

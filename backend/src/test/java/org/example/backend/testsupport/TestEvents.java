@@ -35,13 +35,13 @@ public final class TestEvents {
     public static CapoEvent roda(String id, String creatorId, String title, LocalDate... dates) {
         List<LocalDate> sorted = Arrays.stream(dates).sorted().toList();
         LocalTime time = LocalTime.of(19, 0);
-        return new CapoEvent(id, creatorId, "creator", title, "desc", "", HAMBURG, CapoEventEnumType.RODA,
+        return new CapoEvent(id, creatorId, title, "desc", "", HAMBURG, CapoEventEnumType.RODA,
                 sorted, time, null, EventSchedule.expiresAt(CapoEventEnumType.RODA, sorted, time, null), now());
     }
 
     public static CapoEvent workshop(String id, String creatorId, String title, LocalDate start, LocalDate end) {
         List<LocalDate> dates = List.of(start);
-        return new CapoEvent(id, creatorId, "creator", title, "desc", "", HAMBURG, CapoEventEnumType.WORKSHOP,
+        return new CapoEvent(id, creatorId, title, "desc", "", HAMBURG, CapoEventEnumType.WORKSHOP,
                 dates, null, end, EventSchedule.expiresAt(CapoEventEnumType.WORKSHOP, dates, null, end), now());
     }
 

@@ -44,7 +44,8 @@ class CapoEventServiceTest {
     private final BookmarkCleanupService bookmarkCleanup = Mockito.mock(BookmarkCleanupService.class);
     private final NotificationService notifications = Mockito.mock(NotificationService.class);
     private final EventImageService images = Mockito.mock(EventImageService.class);
-    private final CapoEventService service = new CapoEventService(repo, bookmarkCleanup, notifications, images, clock);
+    private final AppUserService users = Mockito.mock(AppUserService.class);
+    private final CapoEventService service = new CapoEventService(repo, bookmarkCleanup, notifications, images, users, clock);
 
     private static CapoEventRegDto roda(LocalTime time, LocalDate... dates) {
         return new CapoEventRegDto("Roda", "desc", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, List.of(dates), time, null);
@@ -57,7 +58,7 @@ class CapoEventServiceTest {
     private CapoEvent existing(LocalDate... dates) {
         List<LocalDate> list = List.of(dates);
         LocalTime time = LocalTime.of(19, 0);
-        return new CapoEvent("ev1", "owner", "Owner", "Old title", "", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, list, time, null,
+        return new CapoEvent("ev1", "owner", "Old title", "", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, list, time, null,
                 EventSchedule.expiresAt(CapoEventEnumType.RODA, list, time, null), LocalDateTime.of(2027, 1, 1, 8, 0));
     }
 
@@ -69,12 +70,10 @@ class CapoEventServiceTest {
 
     @Test
     void create_series_isOneEventWithSortedDistinctDates_andCreatorFromLogin() {
-        CapoEvent created = service.createCapoEvent("owner", "Owner",
-                roda(LocalTime.of(19, 0), TODAY.plusDays(14), TODAY.plusDays(7), TODAY.plusDays(14)));
+        CapoEvent created = service.createCapoEvent("owner", roda(LocalTime.of(19, 0), TODAY.plusDays(14), TODAY.plusDays(7), TODAY.plusDays(14)));
 
         assertEquals(List.of(TODAY.plusDays(7), TODAY.plusDays(14)), created.dates());
         assertEquals("owner", created.creatorId());
-        assertEquals("Owner", created.creatorName());
         assertEquals(LocalTime.of(19, 0), created.startTime());
         // letzter Termin 19 Uhr + 6 Stunden (vorbei) + 24 Stunden
         assertEquals(TODAY.plusDays(14).atTime(19, 0).plusHours(30), created.expiresAt());
@@ -83,15 +82,15 @@ class CapoEventServiceTest {
 
     @Test
     void create_roda_needsStartTime_andHasNoEndDate() {
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(null, TODAY.plusDays(1))));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", roda(null, TODAY.plusDays(1))));
 
         CapoEventRegDto withEnd = roda(LocalTime.of(19, 0), TODAY.plusDays(1)).withEndDate(TODAY.plusDays(3));
-        assertNull(service.createCapoEvent("owner", "Owner", withEnd).endDate());
+        assertNull(service.createCapoEvent("owner", withEnd).endDate());
     }
 
     @Test
     void create_workshop_hasStartTime_andOptionalEndDate() {
-        CapoEvent created = service.createCapoEvent("owner", "Owner", workshop(TODAY.plusDays(3), TODAY.plusDays(1)));
+        CapoEvent created = service.createCapoEvent("owner", workshop(TODAY.plusDays(3), TODAY.plusDays(1)));
 
         assertEquals(LocalTime.of(10, 0), created.startTime());
         assertEquals(TODAY.plusDays(3), created.endDate());
@@ -99,16 +98,16 @@ class CapoEventServiceTest {
         assertEquals(TODAY.plusDays(5).atStartOfDay(), created.expiresAt());
 
         CapoEventRegDto withoutTime = workshop(null, TODAY.plusDays(1)).withStartTime(null);
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", withoutTime));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", withoutTime));
     }
 
     @Test
     void create_workshop_isNeverASeries_andRejectsInvalidEndDates() {
         LocalDate start = TODAY.plusDays(5);
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", workshop(start.minusDays(1), start)));
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", workshop(start.plusDays(32), start)));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", workshop(start.minusDays(1), start)));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", workshop(start.plusDays(32), start)));
         // mehrere Termine gibt es nur bei Rodas
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", workshop(null, start, start.plusDays(7))));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", workshop(null, start, start.plusDays(7))));
     }
 
     @Test
@@ -121,23 +120,23 @@ class CapoEventServiceTest {
         when(repo.findAllByCreatorId("owner")).thenReturn(List.of(finished, roda1));
 
         // die zweite Roda und der erste Workshop gehen
-        service.createCapoEvent("owner", "Owner", roda(time, TODAY.plusDays(3)));
-        CapoEvent workshop = service.createCapoEvent("owner", "Owner", workshop(null, TODAY.plusDays(3)));
+        service.createCapoEvent("owner", roda(time, TODAY.plusDays(3)));
+        CapoEvent workshop = service.createCapoEvent("owner", workshop(null, TODAY.plusDays(3)));
 
         when(repo.findAllByCreatorId("owner")).thenReturn(List.of(finished, roda1, roda2, workshop));
-        assertThrows(ActiveLimitExceededException.class, () -> service.createCapoEvent("owner", "Owner", roda(time, TODAY.plusDays(3))));
-        assertThrows(ActiveLimitExceededException.class, () -> service.createCapoEvent("owner", "Owner", workshop(null, TODAY.plusDays(4))));
+        assertThrows(ActiveLimitExceededException.class, () -> service.createCapoEvent("owner", roda(time, TODAY.plusDays(3))));
+        assertThrows(ActiveLimitExceededException.class, () -> service.createCapoEvent("owner", workshop(null, TODAY.plusDays(4))));
 
         assertEquals(2, service.getLimits("owner").rodas());
         assertEquals(1, service.getLimits("owner").workshops());
         // jemand anderes ist davon nicht betroffen
-        service.createCapoEvent("other", "Other", roda(time, TODAY.plusDays(3)));
+        service.createCapoEvent("other", roda(time, TODAY.plusDays(3)));
     }
 
     @Test
     void update_cannotTurnARodaIntoASecondWorkshop() {
         CapoEvent roda = existing(TODAY.plusDays(1));
-        CapoEvent workshop = service.createCapoEvent("owner", "Owner", workshop(null, TODAY.plusDays(3)));
+        CapoEvent workshop = service.createCapoEvent("owner", workshop(null, TODAY.plusDays(3)));
         when(repo.findByIdAndCreatorId("ev1", "owner")).thenReturn(Optional.of(roda));
         when(repo.findAllByCreatorId("owner")).thenReturn(List.of(roda, workshop));
 
@@ -150,7 +149,7 @@ class CapoEventServiceTest {
     void create_rejectsRodaThatIsAlreadyOver() {
         // heute 0 Uhr: um 6 Uhr vorbei, aber erst morgen 6 Uhr gelöscht. "Jetzt" ist 12 Uhr.
         // Früher wurde so etwas angenommen und zählte nie zum Limit.
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(LocalTime.of(0, 0), TODAY)));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", roda(LocalTime.of(0, 0), TODAY)));
         verify(repo, never()).save(any(CapoEvent.class));
     }
 
@@ -188,7 +187,7 @@ class CapoEventServiceTest {
             pool.submit(() -> {
                 start.await();
                 try {
-                    service.createCapoEvent("owner", "Owner", roda(LocalTime.of(19, 0), TODAY.plusDays(3)));
+                    service.createCapoEvent("owner", roda(LocalTime.of(19, 0), TODAY.plusDays(3)));
                 } catch (ActiveLimitExceededException _) {
                     // erwartet für alle bis auf zwei
                 }
@@ -207,17 +206,17 @@ class CapoEventServiceTest {
         when(images.isUsableBy("/api/images/0123456789abcdef0123456789abcdef", "owner")).thenReturn(false);
 
         CapoEventRegDto withForeignPicture = roda(LocalTime.of(19, 0), TODAY.plusDays(1)).withThumbnail("/api/images/0123456789abcdef0123456789abcdef");
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", withForeignPicture));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", withForeignPicture));
     }
 
     @Test
     void create_rejectsPastDates_farFutureDates_andTooManyDates() {
         LocalTime time = LocalTime.of(19, 0);
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(time, TODAY.minusDays(1))));
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(time, TODAY.plusDays(CapoEventService.MAX_DAYS_IN_FUTURE + 1))));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", roda(time, TODAY.minusDays(1))));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", roda(time, TODAY.plusDays(CapoEventService.MAX_DAYS_IN_FUTURE + 1))));
 
         LocalDate[] tooMany = IntStream.rangeClosed(1, CapoEventService.MAX_DATES_PER_EVENT + 1).mapToObj(TODAY::plusDays).toArray(LocalDate[]::new);
-        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(time, tooMany)));
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", roda(time, tooMany)));
 
         verify(repo, never()).save(any(CapoEvent.class));
     }

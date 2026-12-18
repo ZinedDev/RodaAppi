@@ -1,0 +1,23 @@
+# Namen bekannter Großmeister und Mestres, die als Nutzername nie erlaubt sind,
+# mit oder ohne Titel (Mestre, Mestra, Grão-Mestre, Contra-Mestre ...) und auch als Teil des Namens.
+# Nur unverwechselbare Namen hier eintragen. Häufige Spitznamen (z. B. "Pequeno") gehören in
+# mestres-mit-titel-gesperrt.txt.
+# Ein Name pro Zeile. Groß-/Kleinschreibung, Akzente, Leerzeichen und Bindestriche spielen keine Rolle.
+
+Bimba
+Pastinha
+João Grande
+João Pequeno
+Cobrinha Verde
+Canjiquinha
+Besouro Mangangá
+Cobra Mansa
+Suassuna
+Acordeon
+Camisa Roxa
+Paulo dos Anjos
+Pelé da Bomba
+Jaime de Mar Grande
+Felipe de Santo Amaro
+Lua de Bobó
+Toni Vargas

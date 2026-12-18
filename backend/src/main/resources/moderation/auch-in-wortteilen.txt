@@ -1,0 +1,25 @@
+# Wörter, die auch als Teil eines längeren Wortes nicht vorkommen dürfen
+# (z. B. "hurensohn" in "Drecks-Hurensohn"). Nur Wörter aufnehmen, die in keinem harmlosen Wort stecken.
+# Ein Wort pro Zeile, klein geschrieben, ohne Akzente.
+
+# Deutsch
+arschloch
+fotze
+hurensohn
+wichser
+schlampe
+fick
+scheiss
+kanake
+schwuchtel
+hitler
+
+# Englisch
+fuck
+asshole
+bitch
+nigger
+nigga
+faggot
+motherfucker
+pornhub
