@@ -30,7 +30,7 @@ export default function EventPreviewCard({
     const bUserIsValid = !!user;
     const bEventIsValid = capoEvent !== undefined && capoEvent !== null;
     const bShowButtons = bUserIsValid && bEventIsValid;
-    const bIsCreatedByUser = bShowButtons && user?.id === capoEvent.creatorId;
+    const bIsCreatedByUser = bShowButtons && capoEvent.ownedByMe;
     const bBookmarksNotNull = bookmarkedSet !== null && bookmarkedSet.size >= 0;
     const bIsBookmarkedByUser = bShowButtons && bBookmarksNotNull && bookmarkedSet.has(capoEvent?.id)
 

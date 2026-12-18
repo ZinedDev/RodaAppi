@@ -65,6 +65,36 @@ class SecurityRulesTest {
     // --- ohne Login ---
 
     @Test
+    void publicEventData_containsNoLoginIdAndNoAccountName() throws Exception {
+        // Liste, Einzel-Event und Suche sind ohne Login abrufbar: sie dürfen nichts über die Person verraten
+        mockMvc.perform(get("/api/capoevent"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("ev1"))
+                .andExpect(jsonPath("$[0].creatorId").doesNotExist())
+                .andExpect(jsonPath("$[0].creatorName").doesNotExist())
+                .andExpect(jsonPath("$[0].ownedByMe").value(false));
+
+        mockMvc.perform(get("/api/capoevent/ev1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creatorId").doesNotExist())
+                .andExpect(jsonPath("$.creatorName").doesNotExist());
+
+        mockMvc.perform(post("/api/capoevent/filters/search").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].creatorId").doesNotExist())
+                .andExpect(jsonPath("$[0].creatorName").doesNotExist());
+    }
+
+    @Test
+    void ownedByMe_isTrueOnlyForTheCreator() throws Exception {
+        mockMvc.perform(get("/api/capoevent/ev1").with(asUser(OWNER)))
+                .andExpect(jsonPath("$.ownedByMe").value(true));
+        mockMvc.perform(get("/api/capoevent/ev1").with(asUser(ATTACKER)))
+                .andExpect(jsonPath("$.ownedByMe").value(false));
+    }
+
+    @Test
     void update_withoutLogin_isRejected_andEventUnchanged() throws Exception {
         mockMvc.perform(put("/api/capoevent/ev1").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(validEvent()))
@@ -129,8 +159,10 @@ class SecurityRulesTest {
         mockMvc.perform(post("/api/capoevent").with(asUser(OWNER))
                         .contentType(MediaType.APPLICATION_JSON).content(validEvent()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.creatorId").value(OWNER))
-                .andExpect(jsonPath("$.creatorName").value("tester" + OWNER));
+                .andExpect(jsonPath("$.ownedByMe").value(true));
+
+        assertEquals(1, capoEventRepo.findAllByCreatorId(OWNER).stream()
+                .filter(event -> event.eventTitle().equals("Roda Aberta")).count());
     }
 
     @Test

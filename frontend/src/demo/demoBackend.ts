@@ -7,7 +7,8 @@ import type {AppNotification, CapoEvent, CapoEventFilterDto, EventRegDto} from "
 import {addDays, toDay} from "../utility/Helpers.ts";
 
 // wie im Backend: ein Event mit Terminliste; "dates" enthält hier alle Termine, auch schon vergangene
-type DemoEvent = Omit<CapoEvent, "nextDate" | "over">;
+// wie im Backend gespeichert: mit Ersteller; nach außen geht nur ownedByMe
+type DemoEvent = Omit<CapoEvent, "nextDate" | "over" | "ownedByMe"> & { creatorId: string; creatorName: string };
 type GeoCountry = { isoCode: string; states: { name: string; isoCode: string; cities: string[] }[] };
 
 const DEMO_USER = {id: "demo-user", username: "Demo"};
@@ -62,7 +63,10 @@ function toDto(event: DemoEvent): CapoEvent {
     const now = Date.now();
     const last = event.dates[event.dates.length - 1];
     return {
-        ...event,
+        id: event.id, eventTitle: event.eventTitle, eventDescription: event.eventDescription, thumbnail: event.thumbnail,
+        locationData: event.locationData, eventType: event.eventType, startTime: event.startTime, endDate: event.endDate,
+        createdAt: event.createdAt,
+        ownedByMe: event.creatorId === DEMO_USER.id,
         dates: remainingDates(event, now),
         nextDate: event.dates.find(day => overAt(event, day) > now) ?? last,
         over: overAt(event, last) <= now,
@@ -239,7 +243,8 @@ function create(dto: EventRegDto): DemoEvent {
 
 function update(target: DemoEvent, dto: EventRegDto): DemoEvent {
     const schedule = checked(dto, target.dates);
-    if (dto.eventType !== target.eventType) checkLimit(dto.eventType, target.id);
+    // wie im Backend: das Limit gilt bei jeder Änderung, nicht nur beim Typ-Wechsel
+    checkLimit(dto.eventType, target.id);
     target.eventTitle = dto.eventTitle;
     target.eventDescription = dto.eventDescription ?? "";
     target.thumbnail = dto.thumbnail ?? "";

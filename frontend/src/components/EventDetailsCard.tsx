@@ -21,7 +21,7 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
 
     const isLoggedIn = !!user;
     const eventIsValid = capoEvent !== undefined && capoEvent !== null;
-    const bIsCreatedByUser = isLoggedIn && eventIsValid && user.id === capoEvent?.creatorId;
+    const bIsCreatedByUser = isLoggedIn && eventIsValid && capoEvent.ownedByMe;
 
     const bBookmarksNotNull = bookmarkedSet !== null && bookmarkedSet.size >= 0;
     const bIsBookmarkedByUser = isLoggedIn && bBookmarksNotNull && bookmarkedSet.has(capoEvent?.id ?? "")
@@ -54,11 +54,6 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                     <h1 className="details__title">
                         {capoEvent?.eventType}
                     </h1>
-                    <p className="details__postedby">
-                        <span className="details__postedby-name">
-                            {"posted by " + capoEvent?.creatorName}
-                        </span>
-                    </p>
                     <div className={"flex flex-row items-start justify-end gap-x-2"}>
                         {isLoggedIn && (
                             <IconButton

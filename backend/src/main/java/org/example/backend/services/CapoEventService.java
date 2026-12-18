@@ -57,13 +57,14 @@ public class CapoEventService {
         return LocalDateTime.now(clock);
     }
 
-    public CapoEventDto toDto(CapoEvent event) {
-        return CapoEventDto.from(event, now());
+    // viewerId: ID der eingeloggten Person (aus dem Login) oder null
+    public CapoEventDto toDto(CapoEvent event, String viewerId) {
+        return CapoEventDto.from(event, now(), viewerId);
     }
 
-    public List<CapoEventDto> toDtos(List<CapoEvent> events) {
+    public List<CapoEventDto> toDtos(List<CapoEvent> events, String viewerId) {
         LocalDateTime now = now();
-        return events.stream().map(event -> CapoEventDto.from(event, now)).toList();
+        return events.stream().map(event -> CapoEventDto.from(event, now, viewerId)).toList();
     }
 
     public List<CapoEvent> getAll() {

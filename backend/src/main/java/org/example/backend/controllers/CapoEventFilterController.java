@@ -33,7 +33,8 @@ public class CapoEventFilterController {
     public ResponseEntity<List<CapoEventDto>> filter(@AuthenticationPrincipal OAuth2User principal, @RequestBody CapoEventFilterDto dto) {
         try {
             // "meine Events" und "meine Favoriten" gelten immer für den eingeloggten Nutzer
-            return ResponseEntity.ok(capoEventService.toDtos(capoEventFilterService.filter(dto, CurrentUser.idOrNull(principal))));
+            String userId = CurrentUser.idOrNull(principal);
+            return ResponseEntity.ok(capoEventService.toDtos(capoEventFilterService.filter(dto, userId), userId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }

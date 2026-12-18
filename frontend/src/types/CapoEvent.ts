@@ -13,8 +13,8 @@ export type LocationDataType = {
 // A series is ONE event with several dates; the server only sends the dates that are not over yet.
 export type CapoEvent = {
     id: string,
-    creatorId: string,
-    creatorName: string,
+    // true only for the logged-in person who created the event; the server sends nothing else about the creator
+    ownedByMe: boolean,
     eventTitle: string,
     eventDescription: string,
     thumbnail: string,

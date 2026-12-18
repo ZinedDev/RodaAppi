@@ -28,8 +28,8 @@ public class CapoEventController {
     }
 
     @GetMapping
-    public List<CapoEventDto> getAll() {
-        return capoEventService.toDtos(capoEventService.getAll());
+    public List<CapoEventDto> getAll(@AuthenticationPrincipal OAuth2User principal) {
+        return capoEventService.toDtos(capoEventService.getAll(), CurrentUser.idOrNull(principal));
     }
 
     // wie viele laufende Events der eingeloggte Nutzer hat und noch anlegen darf
@@ -43,14 +43,14 @@ public class CapoEventController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<CapoEventDto> getById(@PathVariable String id) {
+    public ResponseEntity<CapoEventDto> getById(@AuthenticationPrincipal OAuth2User principal, @PathVariable String id) {
 
         CapoEvent foundEvent = capoEventService.getById(id);
         if (foundEvent == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        return ResponseEntity.status(HttpStatus.OK).body(capoEventService.toDto(foundEvent));
+        return ResponseEntity.status(HttpStatus.OK).body(capoEventService.toDto(foundEvent, CurrentUser.idOrNull(principal)));
     }
 
     @PostMapping()
@@ -64,7 +64,7 @@ public class CapoEventController {
         try {
             // Ersteller kommt immer aus dem Login, nie aus dem Formular
             CapoEvent newEvent = capoEventService.createCapoEvent(userId, CurrentUser.displayName(principal), regDto);
-            return ResponseEntity.status(HttpStatus.CREATED).body(capoEventService.toDto(newEvent));
+            return ResponseEntity.status(HttpStatus.CREATED).body(capoEventService.toDto(newEvent, userId));
         }
         catch (IllegalArgumentException _) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
@@ -85,7 +85,7 @@ public class CapoEventController {
 
         try {
             CapoEvent updatedEvent = capoEventService.updateCapoEvent(userId, eventId, regDto);
-            return ResponseEntity.status(HttpStatus.OK).body(capoEventService.toDto(updatedEvent));
+            return ResponseEntity.status(HttpStatus.OK).body(capoEventService.toDto(updatedEvent, userId));
         }
         catch (IllegalArgumentException _) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();

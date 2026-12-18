@@ -110,7 +110,8 @@ class CapoEventControllerTest {
                 .andExpect(jsonPath("$.dates[0]").value(inDays(5).toString()))
                 .andExpect(jsonPath("$.dates[1]").value(inDays(12).toString()))
                 .andExpect(jsonPath("$.nextDate").value(inDays(5).toString()))
-                .andExpect(jsonPath("$.creatorId").value(OWNER));
+                .andExpect(jsonPath("$.ownedByMe").value(true))
+                .andExpect(jsonPath("$.creatorId").doesNotExist());
 
         assertEquals(1, capoEventRepo.count());
     }
