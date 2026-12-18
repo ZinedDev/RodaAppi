@@ -67,7 +67,7 @@ function uploadErrorMessage(error: unknown): string {
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
     if (status === 401) return "You are not logged in any more. Please log in again.";
     if (status === 415 || status === 413) return "The server did not accept this picture. Please try another one.";
-    if (status === 429) return "You have uploaded a lot of pictures. Please try again tomorrow.";
+    if (status === 429) return "You have uploaded a lot of pictures. Please use one of them or try again in a few hours.";
     if (status === 507) return "The picture storage is full at the moment. You can publish the event without a picture.";
     return "Could not upload the picture. Please try again.";
 }

@@ -255,4 +255,32 @@ class CapoEventControllerTest {
         assertEquals(List.of("series"), bookmarkRepo.findById(FAN).orElseThrow().bookmarkedIds());
         assertEquals(0, notificationRepo.count());
     }
+
+    @Test
+    void getAll_isPaged_withAtMost50PerPage() throws Exception {
+        for (int i = 0; i < 60; i++) {
+            capoEventRepo.save(TestEvents.roda("e" + i, OWNER, "Roda " + i, inDays(3)));
+        }
+
+        mockMvc.perform(get("/api/capoevent")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(50));
+        mockMvc.perform(get("/api/capoevent").param("size", "1000")).andExpect(jsonPath("$.length()").value(50));
+        mockMvc.perform(get("/api/capoevent").param("page", "1")).andExpect(jsonPath("$.length()").value(10));
+        mockMvc.perform(get("/api/capoevent").param("page", "2").param("size", "25")).andExpect(jsonPath("$.length()").value(10));
+    }
+
+    @Test
+    void cleanUp_deletesManyExpiredEventsInPortions() {
+        List<CapoEvent> expired = new ArrayList<>();
+        for (int i = 0; i < 450; i++) {
+            expired.add(TestEvents.roda("old" + i, OWNER, "Old " + i, inDays(-5)));
+        }
+        capoEventRepo.saveAll(expired);
+        capoEventRepo.save(TestEvents.roda("keep", OWNER, "Keep", inDays(3)));
+        fanBookmarks("old1", "keep");
+
+        expiryService.cleanUp();
+
+        assertEquals(1, capoEventRepo.count());
+        assertEquals(List.of("keep"), bookmarkRepo.findById(FAN).orElseThrow().bookmarkedIds());
+    }
 }

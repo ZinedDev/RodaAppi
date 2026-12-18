@@ -27,9 +27,12 @@ public class CapoEventController {
         this.capoEventService = capoEventService;
     }
 
+    // seitenweise, neueste zuerst: ?page=0&size=50 (höchstens 50 pro Seite)
     @GetMapping
-    public List<CapoEventDto> getAll(@AuthenticationPrincipal OAuth2User principal) {
-        return capoEventService.toDtos(capoEventService.getAll(), CurrentUser.idOrNull(principal));
+    public List<CapoEventDto> getAll(@AuthenticationPrincipal OAuth2User principal,
+                                     @RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "" + CapoEventService.MAX_PAGE_SIZE) int size) {
+        return capoEventService.toDtos(capoEventService.getPage(page, size), CurrentUser.idOrNull(principal));
     }
 
     // wie viele laufende Events der eingeloggte Nutzer hat und noch anlegen darf

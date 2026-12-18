@@ -7,6 +7,8 @@ import org.example.backend.enums.CapoEventEnumType;
 import org.example.backend.enums.NotificationType;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.CapoEventRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -18,7 +20,6 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 @Service
@@ -38,28 +39,11 @@ public class CapoEventService {
     private final EventImageService imageService;
     private final Clock clock;
 
-    // Sperren, damit "Limit prüfen" und "speichern" für eine Person nie gleichzeitig doppelt laufen
-    // (sonst kommen parallele Anfragen alle durch die Prüfung). Gilt innerhalb eines Servers;
-    // die App läuft auf genau einem Server. Feste Anzahl, damit der Speicher nicht mit den Nutzern wächst.
-    private static final int USER_LOCK_COUNT = 64;
-    private final ReentrantLock[] userLocks = createLocks();
-
-    private static ReentrantLock[] createLocks() {
-        ReentrantLock[] locks = new ReentrantLock[USER_LOCK_COUNT];
-        for (int i = 0; i < locks.length; i++) {
-            locks[i] = new ReentrantLock();
-        }
-        return locks;
-    }
+    // Sperren pro Person, damit parallele Anfragen das Limit nicht überspringen
+    private final UserLocks userLocks = new UserLocks();
 
     private <T> T withUserLock(String userId, Supplier<T> action) {
-        ReentrantLock lock = userLocks[Math.floorMod(userId.hashCode(), USER_LOCK_COUNT)];
-        lock.lock();
-        try {
-            return action.get();
-        } finally {
-            lock.unlock();
-        }
+        return userLocks.with(userId, action);
     }
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
@@ -93,8 +77,15 @@ public class CapoEventService {
         return events.stream().map(event -> CapoEventDto.from(event, now, viewerId)).toList();
     }
 
-    public List<CapoEvent> getAll() {
-        return capoEventRepo.findAllByExpiresAtAfter(now());
+    // höchstens so viele Events pro Seite der Event-Liste
+    public static final int MAX_PAGE_SIZE = 50;
+
+    // Seite der Event-Liste, neueste zuerst; size wird auf 1 bis MAX_PAGE_SIZE begrenzt
+    public List<CapoEvent> getPage(int page, int size) {
+        int safeSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        int safePage = Math.clamp(page, 0, 10_000);
+        return capoEventRepo.findAllByExpiresAtAfter(now(),
+                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("_id"))));
     }
 
     public CapoEvent getById(String id) {

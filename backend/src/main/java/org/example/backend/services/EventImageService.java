@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
  * Event-Bilder liegen in der eigenen Datenbank. Damit das die kostenlosen Grenzen nicht sprengt:
  * - der Browser verkleinert jedes Bild vor dem Hochladen (dabei verschwinden auch Kamera- und Ortsdaten),
  * - der Server nimmt nur kleine JPEG-Dateien an,
- * - pro Nutzer und insgesamt gibt es eine Obergrenze,
- * - Bilder, die zu keinem Event (mehr) gehören, werden nach einem Tag gelöscht.
+ * - pro Nutzer und insgesamt gibt es eine Obergrenze; dazu dürfen pro Nutzer nur wenige Bilder
+ *   gleichzeitig "herumliegen", die zu keinem Event gehören,
+ * - Bilder, die zu keinem Event (mehr) gehören, werden nach wenigen Stunden gelöscht.
  */
 @Service
 public class EventImageService {
@@ -33,15 +34,20 @@ public class EventImageService {
 
     static final int MAX_BYTES = 300 * 1024;
     static final int MAX_SMALL_BYTES = 100 * 1024;
-    static final int MAX_IMAGES_PER_USER = 10;
+    // ein Nutzer hat höchstens 3 laufende Events (2 Rodas, 1 Workshop), also höchstens 3 benutzte Bilder
+    static final int MAX_IMAGES_PER_USER = 8;
+    // hochgeladen, aber (noch) keinem Event zugeordnet, z. B. beim Ausprobieren im Formular
+    static final int MAX_UNUSED_IMAGES_PER_USER = 5;
     static final int MAX_IMAGES_TOTAL = 1000;
-    static final int HOURS_TO_KEEP_UNUSED = 24;
+    static final int HOURS_TO_KEEP_UNUSED = 3;
 
     private static final Pattern PATH = Pattern.compile("^/api/images/([0-9a-f]{32})$");
 
     private final EventImageRepository imageRepo;
     private final MongoTemplate mongoTemplate;
     private final Clock clock;
+    // Zählen und Speichern für eine Person nie gleichzeitig doppelt (sonst überspringen parallele Uploads das Limit)
+    private final UserLocks userLocks = new UserLocks();
 
     public EventImageService(EventImageRepository imageRepo, MongoTemplate mongoTemplate, Clock clock) {
         this.imageRepo = imageRepo;
@@ -66,16 +72,37 @@ public class EventImageService {
         if (data.length > MAX_BYTES || smallData.length > MAX_SMALL_BYTES) {
             throw new ImageRejectedException(Reason.TOO_LARGE);
         }
+
+        return userLocks.with(userId, () -> {
+            checkLimits(userId);
+            String id = UUID.randomUUID().toString().replace("-", "");
+            imageRepo.save(new EventImage(id, userId, data, smallData, LocalDateTime.now(clock)));
+            return PATH_PREFIX + id;
+        });
+    }
+
+    private void checkLimits(String userId) {
         if (imageRepo.countByOwnerId(userId) >= MAX_IMAGES_PER_USER) {
+            throw new ImageRejectedException(Reason.USER_LIMIT);
+        }
+        if (countUnused(userId) >= MAX_UNUSED_IMAGES_PER_USER) {
             throw new ImageRejectedException(Reason.USER_LIMIT);
         }
         if (imageRepo.count() >= MAX_IMAGES_TOTAL) {
             throw new ImageRejectedException(Reason.STORAGE_FULL);
         }
+    }
 
-        String id = UUID.randomUUID().toString().replace("-", "");
-        imageRepo.save(new EventImage(id, userId, data, smallData, LocalDateTime.now(clock)));
-        return PATH_PREFIX + id;
+    // wie viele Bilder der Nutzer hochgeladen hat, die in keinem seiner Events stecken
+    private long countUnused(String userId) {
+        Query ownEvents = new Query(Criteria.where("creatorId").is(userId));
+        Set<String> used = new HashSet<>(mongoTemplate.findDistinct(ownEvents, "thumbnail", CapoEvent.class, String.class));
+
+        Query ownImages = new Query(Criteria.where("ownerId").is(userId));
+        ownImages.fields().include("_id");
+        return mongoTemplate.find(ownImages, EventImage.class).stream()
+                .filter(image -> !used.contains(PATH_PREFIX + image.id()))
+                .count();
     }
 
     // Die Bytes eines Bildes in der gewünschten Größe; null, wenn es das Bild nicht gibt
@@ -102,7 +129,7 @@ public class EventImageService {
         return matcher.matches() && imageRepo.existsByIdAndOwnerId(matcher.group(1), userId);
     }
 
-    // Löscht Bilder, die seit einem Tag zu keinem Event gehören (Event gelöscht, abgelaufen, Bild getauscht oder nie benutzt)
+    // Löscht Bilder, die seit ein paar Stunden zu keinem Event gehören (Event gelöscht, abgelaufen, Bild getauscht oder nie benutzt)
     public int deleteUnused() {
         Set<String> used = new HashSet<>(mongoTemplate.findDistinct(new Query(), "thumbnail", CapoEvent.class, String.class));
 

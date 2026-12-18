@@ -1,6 +1,7 @@
 package org.example.backend.security;
 
 
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,10 +10,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+
+import java.time.Duration;
 
 @Configuration
 @EnableWebSecurity
@@ -21,6 +26,21 @@ public class SecurityConfig {
     // Adresse des Frontends, z. B. http://localhost:5173 lokal oder die echte Domain in Produktion
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
+
+    // so lange bleibt man nach dem Login angemeldet (ohne Login verfallen Sitzungen schon nach 30 Minuten)
+    @Value("${app.session.logged-in-timeout:14d}")
+    private Duration loggedInTimeout;
+
+    // nach erfolgreichem Login: Sitzung verlängern und zurück zur App
+    private AuthenticationSuccessHandler loginSuccessHandler() {
+        SimpleUrlAuthenticationSuccessHandler toFrontend = new SimpleUrlAuthenticationSuccessHandler(frontendUrl);
+        toFrontend.setAlwaysUseDefaultTargetUrl(true);
+        return (request, response, authentication) -> {
+            HttpSession session = request.getSession();
+            session.setMaxInactiveInterval((int) Math.min(Integer.MAX_VALUE, loggedInTimeout.toSeconds()));
+            toFrontend.onAuthenticationSuccess(request, response, authentication);
+        };
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
@@ -64,7 +84,7 @@ public class SecurityConfig {
                         .logoutRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"))
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .oauth2Login(o -> o
-                        .defaultSuccessUrl(frontendUrl, true)
+                        .successHandler(loginSuccessHandler())
                         // abgebrochener oder fehlgeschlagener Login führt zurück zur App statt auf eine Fehlerseite
                         .failureUrl(frontendUrl + "?loginError"));
         return http.build();

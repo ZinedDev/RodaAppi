@@ -135,4 +135,24 @@ class CapoEventFilterControllerTest {
         }
         search("{\"limit\": 10}").andExpect(jsonPath("$.length()").value(10));
     }
+
+    @Test
+    void search_manyJustFinishedEvents_doNotPushOutUpcomingOnes() throws Exception {
+        for (int i = 0; i < 40; i++) {
+            capoEventRepo.save(TestEvents.workshop("over" + i, "u3", "Over " + i, inDays(-1), null));
+        }
+        capoEventRepo.save(TestEvents.roda("later", "u3", "Later", inDays(60)));
+
+        search("{\"limit\": 10}")
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[0].id").value("soon"))
+                .andExpect(jsonPath("$[?(@.id=='later')]").exists());
+    }
+
+    @Test
+    void search_tooLargeRequest_isRejected() throws Exception {
+        String huge = "{\"city\": \"" + "x".repeat(70 * 1024) + "\"}";
+        mockMvc.perform(post("/api/capoevent/filters/search").contentType(MediaType.APPLICATION_JSON).content(huge))
+                .andExpect(status().isContentTooLarge());
+    }
 }

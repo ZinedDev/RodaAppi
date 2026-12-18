@@ -4,6 +4,7 @@ import org.example.backend.dto.CapoEventFilterDto;
 import org.example.backend.models.BookmarkContainer;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.BookmarkContainerRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -13,6 +14,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -20,8 +22,8 @@ import java.util.List;
 @Service
 public class CapoEventFilterService {
 
-    // Obergrenze für die Vorauswahl aus der Datenbank; die Termine werden danach im Server geprüft
-    static final int MAX_CANDIDATES = 5000;
+    // so viel mehr Events als angezeigt werden holt die Suche aus der Datenbank; die Termine werden danach genau geprüft
+    static final int CANDIDATE_FACTOR = 3;
 
     private final BookmarkContainerRepository bookmarkRepository;
     private final MongoTemplate mongoTemplate;
@@ -103,27 +105,63 @@ public class CapoEventFilterService {
             throw new IllegalArgumentException("startsBefore cannot be before startsAfter");
         }
 
-        // abgelaufene Events nie zeigen, auch wenn das Aufräumen noch nicht gelaufen ist
-        LocalDateTime notExpiredBefore = from != null && from.atStartOfDay().isAfter(now) ? from.atStartOfDay() : now;
-        query.addCriteria(Criteria.where("expiresAt").gt(notExpiredBefore));
-        query.limit(MAX_CANDIDATES);
+        // Termin-Zeitraum schon in der Datenbank filtern: ein Termin liegt im Zeitraum,
+        // oder ein mehrtägiger Workshop beginnt vorher und reicht hinein
+        if (from != null || to != null) {
+            Criteria dateInRange = new Criteria();
+            if (from != null) {
+                dateInRange = dateInRange.gte(from);
+            }
+            if (to != null) {
+                dateInRange = dateInRange.lte(to);
+            }
+            Criteria anyDateInRange = Criteria.where("dates").elemMatch(dateInRange);
+            if (from != null) {
+                Criteria workshopReachesIn = Criteria.where("endDate").gte(from);
+                if (to != null) {
+                    workshopReachesIn = workshopReachesIn.and("dates").lte(to);
+                }
+                query.addCriteria(new Criteria().orOperator(anyDateInRange, workshopReachesIn));
+            } else {
+                query.addCriteria(anyDateInRange);
+            }
+        }
 
         final LocalDate rangeStart = from;
         final LocalDate rangeEnd = to;
+        int limit = dto.limit() == null ? 20 : dto.limit();
+        if (limit != 10 && limit != 20 && limit != 30) {
+            limit = 20;
+        }
+        boolean recentOnly = Boolean.TRUE.equals(dto.recentOnly());
 
-        Comparator<CapoEvent> order = Boolean.TRUE.equals(dto.recentOnly())
+        // Sortieren und Begrenzen in der Datenbank. Etwas mehr holen als gebraucht, weil die genaue
+        // Prüfung der Termine danach im Server passiert (z. B. heute schon vorbei, aber noch nicht gestrichen).
+        Sort dbOrder = recentOnly
+                ? Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("_id"))
+                : Sort.by("dates").and(Sort.by("startTime")).and(Sort.by("_id"));
+        int candidates = limit * CANDIDATE_FACTOR;
+
+        // laufende Events zuerst; ein Event ist "vorbei", wenn es nur noch 24 Stunden bis zum Löschen hat
+        LocalDateTime overFrom = now.plusHours(EventSchedule.HOURS_UNTIL_REMOVAL);
+        List<CapoEvent> found = new ArrayList<>(mongoTemplate.find(
+                Query.of(query).addCriteria(Criteria.where("expiresAt").gt(overFrom)).with(dbOrder).limit(candidates),
+                CapoEvent.class));
+        // gerade beendete (ausgegraute) Events nur, wenn noch Platz ist; abgelaufene nie
+        if (found.size() < candidates) {
+            found.addAll(mongoTemplate.find(
+                    Query.of(query).addCriteria(Criteria.where("expiresAt").gt(now).lte(overFrom)).with(dbOrder).limit(candidates),
+                    CapoEvent.class));
+        }
+
+        Comparator<CapoEvent> order = recentOnly
                 ? Comparator.comparing(CapoEvent::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
                 // schon beendete (ausgegraute) Events ans Ende, sonst nach dem nächsten Termin
                 : Comparator.comparing((CapoEvent event) -> EventSchedule.isOver(event, now))
                         .thenComparing((CapoEvent event) -> EventSchedule.nextDate(event, now))
                         .thenComparing(CapoEvent::startTime, Comparator.nullsFirst(Comparator.<LocalTime>naturalOrder()));
 
-        int limit = dto.limit() == null ? 20 : dto.limit();
-        if (limit != 10 && limit != 20 && limit != 30) {
-            limit = 20;
-        }
-
-        return mongoTemplate.find(query, CapoEvent.class).stream()
+        return found.stream()
                 .filter(event -> hasDateInRange(event, rangeStart, rangeEnd, now))
                 .sorted(order)
                 .limit(limit)

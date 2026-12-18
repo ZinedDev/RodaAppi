@@ -115,7 +115,8 @@ class ImageControllerTest {
 
     @Test
     void upload_isLimitedPerUser() throws Exception {
-        for (int i = 0; i < 10; i++) {
+        // höchstens 5 Bilder, die noch zu keinem Event gehören
+        for (int i = 0; i < 5; i++) {
             upload(OWNER);
         }
         mockMvc.perform(multipart("/api/images").file(part("image", jpeg(2000))).file(part("small", jpeg(500))).with(asUser(OWNER)))
@@ -160,5 +161,29 @@ class ImageControllerTest {
         assertTrue(imageRepo.existsById(used.substring("/api/images/".length())));
         assertFalse(imageRepo.existsById(unused.substring("/api/images/".length())));
         assertTrue(imageRepo.existsById(fresh.substring("/api/images/".length())));
+    }
+
+    @Test
+    void upload_limitHolds_evenWithManyUploadsAtTheSameTime() throws Exception {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(10);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                return mockMvc.perform(multipart("/api/images").file(part("image", jpeg(2000))).file(part("small", jpeg(500))).with(asUser(OWNER)))
+                        .andReturn().getResponse().getStatus();
+            }));
+        }
+        start.countDown();
+        int created = 0;
+        for (java.util.concurrent.Future<Integer> result : results) {
+            if (result.get() == 201) {
+                created++;
+            }
+        }
+        pool.shutdown();
+        org.junit.jupiter.api.Assertions.assertEquals(5, created);
+        org.junit.jupiter.api.Assertions.assertEquals(5, imageRepo.count());
     }
 }

@@ -13,7 +13,7 @@ public interface NotificationRepository extends MongoRepository<Notification, St
 
     List<Notification> findTop50ByUserIdOrderByCreatedAtDesc(String userId);
 
-    List<Notification> findAllByUserIdAndReadFalse(String userId);
+    long countByUserId(String userId);
 
     boolean existsByUserIdAndEventIdAndTypeAndReadFalse(String userId, String eventId, NotificationType type);
 
