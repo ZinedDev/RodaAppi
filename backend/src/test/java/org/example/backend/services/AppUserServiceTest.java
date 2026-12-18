@@ -65,15 +65,15 @@ class AppUserServiceTest {
         when(repo.findById("1")).thenReturn(Optional.of(user(null, null)));
         when(repo.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        AppUser saved = service.setUsername("1", "  Mestrando Formiga  ");
+        AppUser saved = service.setUsername("1", "  Formiga Preta  ");
 
-        assertEquals("Mestrando Formiga", saved.username());
-        assertEquals("mestrando formiga", saved.usernameKey());
+        assertEquals("Formiga Preta", saved.username());
+        assertEquals("formiga preta", saved.usernameKey());
         assertEquals(NOW, saved.usernameChangedAt());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Formiga", "Mestre-Gato_2", "Ana Júlia", "Çapoeira", "Zé.Pedro", "abc"})
+    @ValueSource(strings = {"Formiga", "Gato_2", "Ana Júlia", "Çapoeira", "Zé.Pedro", "abc", "Professor Gato"})
     void validNames_areAccepted(String name) {
         when(repo.findById("1")).thenReturn(Optional.of(user(null, null)));
         when(repo.save(any(AppUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -96,7 +96,8 @@ class AppUserServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"Admin", "Rodaappi Team", "support_1", "System", "Arschloch", "F1ck you", "Puta",
             "Mestre Pequeno", "mestre joão-grande", "Grão-Mestre Bimba", "Pastinha", "CM Gato Preto",
-            "MESTRE CURIÓ", "Mestra Janja", "Mestre Jean Grandi"})
+            "MESTRE CURIÓ", "Mestra Janja", "Mestre Jean Grandi", "Mestre Formiga", "Contramestre Ana", "Mestrando Zé",
+            "Gato Mestre", "Mtre Gato", "CM Formiga", "M.e.s.t.r.e Gato"})
     void reservedOffensiveAndProtectedNames_areNotAllowed(String name) {
         assertEquals(Reason.NOT_ALLOWED, rejection(name));
     }

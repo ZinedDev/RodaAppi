@@ -5,14 +5,12 @@ Stand: 18.12.2026. Quelle: Sicherheits-Check mit dem Claude-Security-Plugin (Ber
 
 ## Neue Funktionen
 
-### Nutzername ist Pflicht (erledigt am 18.12.2026, Regeln noch bestätigen)
+### Nutzername ist Pflicht (erledigt am 18.12.2026)
 Erledigt: Nach dem Login muss jeder einen eigenen Namen wählen; bei Events steht nur dieser Name.
 Alte Vornamen aus dem Google-Konto werden beim Serverstart gelöscht. Regeln: 3 bis 20 Zeichen,
 lateinische Buchstaben, Ziffern, Leerzeichen, Punkt, Bindestrich, Unterstrich; jeder Name nur einmal;
 keine Schimpfwörter, keine Namen wie Admin/Support/RodaAppi; Namen bekannter Mestres gesperrt;
-Änderung höchstens alle 30 Tage.
-- [ ] Regeln mit Dissizit bestätigen (Vorschlag liegt vor). Strengere Möglichkeit: den Titel
-      "Mestre" im Namen ganz verbieten.
+Titel wie Mestre, Mestra, Contra-Mestre, Grão-Mestre, Mestrando ganz verboten; Änderung höchstens alle 30 Tage.
 - [ ] Mestre-Liste ergänzen: `backend/src/main/resources/moderation/mestres-immer-gesperrt.txt`
       und `mestres-mit-titel-gesperrt.txt`.
 
