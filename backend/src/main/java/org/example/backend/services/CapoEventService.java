@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 @Service
 public class CapoEventService {
@@ -35,6 +37,30 @@ public class CapoEventService {
     private final NotificationService notificationService;
     private final EventImageService imageService;
     private final Clock clock;
+
+    // Sperren, damit "Limit prüfen" und "speichern" für eine Person nie gleichzeitig doppelt laufen
+    // (sonst kommen parallele Anfragen alle durch die Prüfung). Gilt innerhalb eines Servers;
+    // die App läuft auf genau einem Server. Feste Anzahl, damit der Speicher nicht mit den Nutzern wächst.
+    private static final int USER_LOCK_COUNT = 64;
+    private final ReentrantLock[] userLocks = createLocks();
+
+    private static ReentrantLock[] createLocks() {
+        ReentrantLock[] locks = new ReentrantLock[USER_LOCK_COUNT];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new ReentrantLock();
+        }
+        return locks;
+    }
+
+    private <T> T withUserLock(String userId, Supplier<T> action) {
+        ReentrantLock lock = userLocks[Math.floorMod(userId.hashCode(), USER_LOCK_COUNT)];
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
+    }
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
                             NotificationService notificationService, EventImageService imageService, Clock clock) {
@@ -177,14 +203,24 @@ public class CapoEventService {
 
         Schedule schedule = validateSchedule(regDto, List.of());
         checkThumbnail(regDto.thumbnail(), userId);
-        checkActiveLimit(userId, regDto.eventType(), null);
 
         LocalDateTime now = now();
-        return capoEventRepo.save(new CapoEvent(
+        CapoEvent newEvent = new CapoEvent(
                 createId(), userId, userName,
                 regDto.eventTitle(), regDto.eventDescription(), regDto.thumbnail(), regDto.locationData(),
                 regDto.eventType(), schedule.dates(), schedule.startTime(), schedule.endDate(), schedule.expiresAt(),
-                now));
+                now);
+
+        // Ein Event, das beim Anlegen schon vorbei ist, würde nicht zum Limit zählen
+        // und könnte danach per Bearbeiten in die Zukunft verlegt werden. Darum gar nicht erst annehmen.
+        if (EventSchedule.isOver(newEvent, now)) {
+            throw new IllegalArgumentException("the event would already be over");
+        }
+
+        return withUserLock(userId, () -> {
+            checkActiveLimit(userId, regDto.eventType(), null);
+            return capoEventRepo.save(newEvent);
+        });
     }
 
     // Ändert das ganze Event samt Terminliste. Wer es gemerkt hat, bekommt einen Hinweis.
@@ -194,27 +230,34 @@ public class CapoEventService {
             throw new IllegalArgumentException("cannot update an event without data");
         }
 
-        CapoEvent existing = capoEventRepo.findByIdAndCreatorId(eventId, userId)
-                .orElseThrow(() -> new NoSuchElementException("cannot find event " + eventId + " of user " + userId));
+        CapoEvent updated = withUserLock(userId, () -> {
+            CapoEvent existing = capoEventRepo.findByIdAndCreatorId(eventId, userId)
+                    .orElseThrow(() -> new NoSuchElementException("cannot find event " + eventId + " of user " + userId));
 
-        Schedule schedule = validateSchedule(regDto, existing.dates());
-        if (!Objects.equals(regDto.thumbnail(), existing.thumbnail())) {
-            checkThumbnail(regDto.thumbnail(), userId);
-        }
-        if (regDto.eventType() != existing.eventType()) {
-            checkActiveLimit(userId, regDto.eventType(), existing.id());
-        }
+            Schedule schedule = validateSchedule(regDto, existing.dates());
+            if (!Objects.equals(regDto.thumbnail(), existing.thumbnail())) {
+                checkThumbnail(regDto.thumbnail(), userId);
+            }
 
-        CapoEvent updated = capoEventRepo.save(existing
-                .withEventTitle(regDto.eventTitle())
-                .withEventDescription(regDto.eventDescription())
-                .withThumbnail(regDto.thumbnail())
-                .withLocationData(regDto.locationData())
-                .withEventType(regDto.eventType())
-                .withDates(schedule.dates())
-                .withStartTime(schedule.startTime())
-                .withEndDate(schedule.endDate())
-                .withExpiresAt(schedule.expiresAt()));
+            CapoEvent changed = existing
+                    .withEventTitle(regDto.eventTitle())
+                    .withEventDescription(regDto.eventDescription())
+                    .withThumbnail(regDto.thumbnail())
+                    .withLocationData(regDto.locationData())
+                    .withEventType(regDto.eventType())
+                    .withDates(schedule.dates())
+                    .withStartTime(schedule.startTime())
+                    .withEndDate(schedule.endDate())
+                    .withExpiresAt(schedule.expiresAt());
+
+            // Limit bei jeder Änderung prüfen, nach der das Event (wieder) läuft, nicht nur beim Typ-Wechsel.
+            // Sonst ließe sich ein beendetes Event per Bearbeiten wiederbeleben, ohne dass das Limit greift.
+            if (!EventSchedule.isOver(changed, now())) {
+                checkActiveLimit(userId, regDto.eventType(), existing.id());
+            }
+
+            return capoEventRepo.save(changed);
+        });
 
         notificationService.notifyBookmarkers(updated, NotificationType.EVENT_CHANGED);
         return updated;

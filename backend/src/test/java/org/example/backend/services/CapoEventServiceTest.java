@@ -19,6 +19,11 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -139,6 +144,62 @@ class CapoEventServiceTest {
         assertThrows(ActiveLimitExceededException.class, () -> service.updateCapoEvent("owner", "ev1", workshop(null, TODAY.plusDays(1))));
         // die Roda selbst zu ändern geht weiter
         service.updateCapoEvent("owner", "ev1", roda(LocalTime.of(20, 0), TODAY.plusDays(1)));
+    }
+
+    @Test
+    void create_rejectsRodaThatIsAlreadyOver() {
+        // heute 0 Uhr: um 6 Uhr vorbei, aber erst morgen 6 Uhr gelöscht. "Jetzt" ist 12 Uhr.
+        // Früher wurde so etwas angenommen und zählte nie zum Limit.
+        assertThrows(IllegalArgumentException.class, () -> service.createCapoEvent("owner", "Owner", roda(LocalTime.of(0, 0), TODAY)));
+        verify(repo, never()).save(any(CapoEvent.class));
+    }
+
+    @Test
+    void update_cannotReviveAFinishedRodaWhenTheLimitIsReached() {
+        // gestern 19 Uhr: schon vorbei, wird aber noch ausgegraut gezeigt
+        CapoEvent finished = existing(TODAY.minusDays(1));
+        CapoEvent roda1 = existing(TODAY.plusDays(1)).withId("r1");
+        CapoEvent roda2 = existing(TODAY.plusDays(2)).withId("r2");
+        when(repo.findByIdAndCreatorId("ev1", "owner")).thenReturn(Optional.of(finished));
+        when(repo.findAllByCreatorId("owner")).thenReturn(List.of(finished, roda1, roda2));
+
+        // gleicher Typ, neue Termine in der Zukunft: das wäre eine dritte laufende Roda
+        assertThrows(ActiveLimitExceededException.class,
+                () -> service.updateCapoEvent("owner", "ev1", roda(LocalTime.of(19, 0), TODAY.minusDays(1), TODAY.plusDays(30))));
+        verify(repo, never()).save(any(CapoEvent.class));
+    }
+
+    @Test
+    void create_manyParallelRequests_stillRespectTheLimit() throws Exception {
+        // eine kleine "Datenbank", die beim Speichern etwas Zeit braucht, damit sich parallele Anfragen überholen könnten
+        List<CapoEvent> stored = new CopyOnWriteArrayList<>();
+        when(repo.findAllByCreatorId("owner")).thenAnswer(invocation -> List.copyOf(stored));
+        when(repo.save(any(CapoEvent.class))).thenAnswer(invocation -> {
+            Thread.sleep(5);
+            CapoEvent event = invocation.getArgument(0);
+            stored.add(event);
+            return event;
+        });
+
+        int requests = 20;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        for (int i = 0; i < requests; i++) {
+            pool.submit(() -> {
+                start.await();
+                try {
+                    service.createCapoEvent("owner", "Owner", roda(LocalTime.of(19, 0), TODAY.plusDays(3)));
+                } catch (ActiveLimitExceededException _) {
+                    // erwartet für alle bis auf zwei
+                }
+                return null;
+            });
+        }
+        start.countDown();
+        pool.shutdown();
+        pool.awaitTermination(10, TimeUnit.SECONDS);
+
+        assertEquals(CapoEventService.MAX_ACTIVE_RODAS_PER_USER, stored.size());
     }
 
     @Test
