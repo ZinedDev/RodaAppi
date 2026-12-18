@@ -20,6 +20,15 @@ Stand: 18.12.2026. Quelle: Sicherheits-Check mit dem Claude-Security-Plugin (Ber
   Anstößiges erscheint und die App nicht für fremde Zwecke (z. B. Werbung, Spam) benutzt wird.
 - Ansatz und Werkzeug sind noch offen.
 
+## Hosting und Prüfungen
+
+- [ ] Render einrichten: Unter `https://rodaappi.onrender.com` läuft noch kein Dienst (Stand 18.12.2026).
+      Schritte stehen in der README unter "Hosting" (MongoDB Atlas, Render-Blueprint, Google-Login).
+      Danach baut Render bei jedem Push auf `main` automatisch neu.
+- [ ] SonarQube-Prüfungen schlagen auf `main` fehl, weil der Schlüssel `SONAR_TOKEN` abgelehnt wird
+      (HTTP 403 bei sonarcloud.io). Neuen Schlüssel bei SonarCloud erzeugen und in GitHub unter
+      Settings > Secrets eintragen, oder die beiden Sonar-Workflows abschalten.
+
 ## Restliche Punkte aus dem Sicherheits-Check
 
 Erledigt am 18.12.2026:
