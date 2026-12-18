@@ -114,6 +114,9 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                     <p className="details__subtitle">
                         {isSeries && "next: "}{formatEventWhen(capoEvent)}
                     </p>
+                    {capoEvent.creatorName && (
+                        <p className="details__subtitle">by {capoEvent.creatorName}</p>
+                    )}
                 </div>
             </header>
             <section className="details__grid">

@@ -15,6 +15,8 @@ export type CapoEvent = {
     id: string,
     // true only for the logged-in person who created the event; the server sends nothing else about the creator
     ownedByMe: boolean,
+    // the public name the creator chose (null if they have not chosen one yet)
+    creatorName: string | null,
     eventTitle: string,
     eventDescription: string,
     thumbnail: string,

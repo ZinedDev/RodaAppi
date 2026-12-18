@@ -8,10 +8,10 @@ import {addDays, toDay} from "../utility/Helpers.ts";
 
 // wie im Backend: ein Event mit Terminliste; "dates" enthält hier alle Termine, auch schon vergangene
 // wie im Backend gespeichert: mit Ersteller; nach außen geht nur ownedByMe
-type DemoEvent = Omit<CapoEvent, "nextDate" | "over" | "ownedByMe"> & { creatorId: string; creatorName: string };
+type DemoEvent = Omit<CapoEvent, "nextDate" | "over" | "ownedByMe" | "creatorName"> & { creatorId: string; creatorName: string };
 type GeoCountry = { isoCode: string; states: { name: string; isoCode: string; cities: string[] }[] };
 
-const DEMO_USER = {id: "demo-user", username: "Demo"};
+const DEMO_USER: {id: string, username: string | null} = {id: "demo-user", username: "Demo"};
 const HOUR = 60 * 60 * 1000;
 // wie EventSchedule im Backend
 const RODA_HOURS_UNTIL_OVER = 6;
@@ -67,6 +67,7 @@ function toDto(event: DemoEvent): CapoEvent {
         locationData: event.locationData, eventType: event.eventType, startTime: event.startTime, endDate: event.endDate,
         createdAt: event.createdAt,
         ownedByMe: event.creatorId === DEMO_USER.id,
+        creatorName: event.creatorId === DEMO_USER.id ? DEMO_USER.username : event.creatorName,
         dates: remainingDates(event, now),
         nextDate: event.dates.find(day => overAt(event, day) > now) ?? last,
         over: overAt(event, last) <= now,
@@ -99,7 +100,7 @@ function seed() {
         make("u-1", "Mestre Curió", "Batizado e Troca de Cordas", "Drei Tage Workshops, Rodas und Batizado mit Gästen aus Brasilien und Europa.",
             "WORKSHOP", "Germany", "Hamburg", "Hamburg", "Sternstraße", "2", [inDays(9)], "10:00:00", inDays(11), picture("#e11d48", "#f59e0b")),
         // eine Serie: EIN Event mit sechs Terminen
-        make(DEMO_USER.id, DEMO_USER.username, "Roda im Mauerpark", "Offene Roda, jede Woche. Alle Gruppen und Stile willkommen.",
+        make(DEMO_USER.id, DEMO_USER.username ?? "", "Roda im Mauerpark", "Offene Roda, jede Woche. Alle Gruppen und Stile willkommen.",
             "RODA", "Germany", "Berlin", "Berlin", "Gleimstraße", "55", weekly(2, 6), "18:00:00", null, "", "am Amphitheater"),
         make("u-2", "Ana", "Roda de Rua am Rhein", "Straßenroda bei gutem Wetter. Instrumente mitbringen!",
             "RODA", "Germany", "North Rhine-Westphalia", "Köln", "Rheinauhafen", "1", [inDays(3)], "16:00:00", null),
@@ -231,7 +232,7 @@ function create(dto: EventRegDto): DemoEvent {
     const schedule = checked(dto, []);
     checkLimit(dto.eventType);
     const created: DemoEvent = {
-        id: newId(), creatorId: DEMO_USER.id, creatorName: DEMO_USER.username,
+        id: newId(), creatorId: DEMO_USER.id, creatorName: DEMO_USER.username ?? "",
         eventTitle: dto.eventTitle, eventDescription: dto.eventDescription ?? "", thumbnail: dto.thumbnail ?? "",
         eventType: dto.eventType, locationData: dto.locationData,
         ...schedule,
@@ -292,7 +293,13 @@ async function route(method: string, path: string, params: Record<string, string
             return [204, null];
         }
         if (!loggedIn) throw new HttpError(400);
-        return [200, DEMO_USER];
+        if (a === "username" && method === "put") {
+            // die Vorschau prüft nur die Länge; die echten Regeln stehen im Backend (UsernameRules.java)
+            const wanted = String((body as {username?: string} | null)?.username ?? "").trim();
+            if (wanted.length < 3) throw new HttpError(400);
+            DEMO_USER.username = wanted;
+        }
+        return [200, {...DEMO_USER, usernameChangeAllowedFrom: null}];
     }
     if (area === "geodata") {
         const geo = await loadGeo();

@@ -10,10 +10,11 @@ import PreviewPage from "./components/pages/PreviewPage.tsx";
 import TopBar from "./components/TopBar.tsx";
 import {useAuth} from "./context/AuthContext.ts";
 import ToggleTheme from "./components/ToggleTheme.tsx";
+import UsernameModal from "./components/modals/UsernameModal.tsx";
 
 function App() {
 
-    const {loading: authLoading} = useAuth();
+    const {loading: authLoading, user} = useAuth();
 
     const [countries, setCountries] = useState<CountryData[]>([]);
 
@@ -35,6 +36,8 @@ function App() {
         <>
             <ToggleTheme>
                 <TopBar countries={countries}/>
+                {/* logged in, but no name chosen yet: ask for it before anything else */}
+                {user && !user.username && <UsernameModal required/>}
                 <div className={"overflow-y-auto no-scrollbar scroll-p-0"}>
                     <Routes>
                         <Route path={"/"} element={<PreviewPage countries={countries}/>}/>

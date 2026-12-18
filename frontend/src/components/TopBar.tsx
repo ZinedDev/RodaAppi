@@ -8,6 +8,7 @@ import {useState} from "react";
 import {useFilters} from "../context/FilterContext.ts";
 import IconButton from "./buttons/IconButton.tsx";
 import NotificationBell from "./NotificationBell.tsx";
+import UsernameModal from "./modals/UsernameModal.tsx";
 import {
     FilterFillIcon,
     FilterLineIcon,
@@ -22,6 +23,8 @@ type TopBarProps = {
 export default function TopBar({ countries }: Readonly<TopBarProps>) {
     const { login, logout, user, providers } = useAuth();
     const [loginMenuOpen, setLoginMenuOpen] = useState(false);
+    const [userMenuOpen, setUserMenuOpen] = useState(false);
+    const [renaming, setRenaming] = useState(false);
     const { filtersOpen, setFiltersOpen } = useFilters();
     const nav = useNavigate();
 
@@ -33,7 +36,7 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
 
     function handleUserButton() {
         if (bIsLoggedIn) {
-            logout();
+            setUserMenuOpen((open) => !open);
             return;
         }
         // genau ein Anbieter: direkt dorthin; sonst Auswahl bzw. Hinweis anzeigen
@@ -63,7 +66,30 @@ export default function TopBar({ countries }: Readonly<TopBarProps>) {
                     <div className="flex flex-row items-center gap-x-3 max-sm:gap-x-1">
                     <NotificationBell />
                     <div className="relative">
-                        <IconButton buttonId="tb-login-btn" title={bIsLoggedIn ? "Logout" : "Login"} icon={bIsLoggedIn ? UserFillIcon : UserLineIcon} onClick={handleUserButton} />
+                        <IconButton buttonId="tb-login-btn" title={bIsLoggedIn ? "Account" : "Login"} icon={bIsLoggedIn ? UserFillIcon : UserLineIcon} onClick={handleUserButton} />
+                        {bIsLoggedIn && userMenuOpen && (
+                            <div
+                                id="tb-user-menu"
+                                className="absolute right-0 mt-2 z-10 w-56 rounded-lg border border-zinc-500 bg-zinc-800 p-2 text-sm text-zinc-200 shadow-lg"
+                            >
+                                {user?.username && <p className="truncate px-2 py-1 font-semibold">{user.username}</p>}
+                                <button
+                                    type="button"
+                                    onClick={() => { setUserMenuOpen(false); setRenaming(true); }}
+                                    className="block w-full rounded-md px-2 py-2 text-left hover:cursor-pointer hover:bg-zinc-700"
+                                >
+                                    Change name
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { setUserMenuOpen(false); logout(); }}
+                                    className="block w-full rounded-md px-2 py-2 text-left hover:cursor-pointer hover:bg-zinc-700"
+                                >
+                                    Logout
+                                </button>
+                            </div>
+                        )}
+                        {renaming && user?.username && <UsernameModal required={false} onClose={() => setRenaming(false)}/>}
                         {!bIsLoggedIn && loginMenuOpen && (
                             <div
                                 id="tb-login-menu"
