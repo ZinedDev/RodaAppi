@@ -6,6 +6,7 @@ import org.example.backend.dto.EventLimitsDto;
 import org.example.backend.enums.CapoEventEnumType;
 import org.example.backend.enums.NotificationType;
 import org.example.backend.models.CapoEvent;
+import org.example.backend.moderation.ContentChecker;
 import org.example.backend.repositories.CapoEventRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -40,6 +41,7 @@ public class CapoEventService {
     private final NotificationService notificationService;
     private final EventImageService imageService;
     private final AppUserService appUserService;
+    private final ContentChecker contentChecker;
     private final Clock clock;
 
     // Sperren pro Person, damit parallele Anfragen das Limit nicht überspringen
@@ -51,12 +53,13 @@ public class CapoEventService {
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
                             NotificationService notificationService, EventImageService imageService,
-                            AppUserService appUserService, Clock clock) {
+                            AppUserService appUserService, ContentChecker contentChecker, Clock clock) {
         this.capoEventRepo = repo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationService = notificationService;
         this.imageService = imageService;
         this.appUserService = appUserService;
+        this.contentChecker = contentChecker;
         this.clock = clock;
     }
 
@@ -202,6 +205,8 @@ public class CapoEventService {
 
         Schedule schedule = validateSchedule(regDto, List.of());
         checkThumbnail(regDto.thumbnail(), userId);
+        // keine Schimpfwörter, kein Spam (wirft ContentRejectedException)
+        contentChecker.check(regDto);
 
         LocalDateTime now = now();
         CapoEvent newEvent = new CapoEvent(
@@ -234,6 +239,7 @@ public class CapoEventService {
                     .orElseThrow(() -> new NoSuchElementException("cannot find event " + eventId + " of user " + userId));
 
             Schedule schedule = validateSchedule(regDto, existing.dates());
+            contentChecker.check(regDto);
             if (!Objects.equals(regDto.thumbnail(), existing.thumbnail())) {
                 checkThumbnail(regDto.thumbnail(), userId);
             }

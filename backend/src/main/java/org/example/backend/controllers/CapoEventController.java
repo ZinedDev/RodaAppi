@@ -7,6 +7,7 @@ import org.example.backend.dto.CapoEventRegDto;
 import org.example.backend.security.CurrentUser;
 import org.example.backend.dto.EventLimitsDto;
 import org.example.backend.services.ActiveLimitExceededException;
+import org.example.backend.moderation.ContentRejectedException;
 import org.example.backend.services.AppUserService;
 import org.example.backend.services.CapoEventService;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,12 @@ public class CapoEventController {
     public CapoEventController(CapoEventService capoEventService, AppUserService appUserService) {
         this.capoEventService = capoEventService;
         this.appUserService = appUserService;
+    }
+
+    // ein Text verstößt gegen die Regeln (Schimpfwörter, Spam): 422 mit Feld und Regel, damit das Formular es anzeigen kann
+    private ResponseEntity<Object> contentRejected(ContentRejectedException e) {
+        return ResponseEntity.unprocessableContent().body(Map.of(
+                "reason", "CONTENT_REJECTED", "field", e.field(), "rule", e.rule().name()));
     }
 
     // Events anlegen und ändern geht erst, wenn die Person einen eigenen Nutzernamen gewählt hat
@@ -88,6 +95,9 @@ public class CapoEventController {
             // schon 2 laufende Rodas bzw. 1 laufender Workshop
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
+        catch (ContentRejectedException e) {
+            return contentRejected(e);
+        }
     }
 
     @PutMapping("/{eventId}")
@@ -110,6 +120,9 @@ public class CapoEventController {
         }
         catch (ActiveLimitExceededException _) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
+        catch (ContentRejectedException e) {
+            return contentRejected(e);
         }
         catch (NoSuchElementException _) {
             // auch wenn das Event existiert, aber jemand anderem gehört

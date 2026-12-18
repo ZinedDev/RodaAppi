@@ -4,6 +4,8 @@ import org.example.backend.dto.CapoEventRegDto;
 import org.example.backend.enums.CapoEventEnumType;
 import org.example.backend.enums.NotificationType;
 import org.example.backend.models.CapoEvent;
+import org.example.backend.moderation.ContentChecker;
+import org.example.backend.moderation.WordFilter;
 import org.example.backend.repositories.CapoEventRepository;
 import org.example.backend.testsupport.TestEvents;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +47,8 @@ class CapoEventServiceTest {
     private final NotificationService notifications = Mockito.mock(NotificationService.class);
     private final EventImageService images = Mockito.mock(EventImageService.class);
     private final AppUserService users = Mockito.mock(AppUserService.class);
-    private final CapoEventService service = new CapoEventService(repo, bookmarkCleanup, notifications, images, users, clock);
+    private final CapoEventService service = new CapoEventService(repo, bookmarkCleanup, notifications, images, users,
+            new ContentChecker(WordFilter.fromResources()), clock);
 
     private static CapoEventRegDto roda(LocalTime time, LocalDate... dates) {
         return new CapoEventRegDto("Roda", "desc", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, List.of(dates), time, null);

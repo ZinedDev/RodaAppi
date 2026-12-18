@@ -301,4 +301,19 @@ class CapoEventControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.creatorName").value("Owner"));
     }
+
+    @Test
+    void createAndUpdate_rejectOffensiveTexts_withFieldAndRule() throws Exception {
+        mockMvc.perform(post("/api/capoevent").with(asUser(OWNER)).contentType(MediaType.APPLICATION_JSON).content(rodaJson("Roda für Arschlöcher", inDays(5))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.reason").value("CONTENT_REJECTED"))
+                .andExpect(jsonPath("$.field").value("eventTitle"))
+                .andExpect(jsonPath("$.rule").value("WORDS"));
+
+        capoEventRepo.save(TestEvents.roda("mine", OWNER, "Roda", inDays(3)));
+        mockMvc.perform(put("/api/capoevent/mine").with(asUser(OWNER)).contentType(MediaType.APPLICATION_JSON).content(rodaJson("Visit www.casino-win.com", inDays(3))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.rule").value("WORDS"));
+        assertEquals("Roda", capoEventRepo.findById("mine").orElseThrow().eventTitle());
+    }
 }

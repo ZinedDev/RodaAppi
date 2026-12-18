@@ -20,8 +20,31 @@ type EventModalProps = {
 };
 
 // what the user reads when the server says no
+const FIELD_NAMES: Record<string, string> = {
+    eventTitle: "title",
+    eventDescription: "description",
+    street: "street",
+    streetNumber: "street number",
+    specifics: "location specifics",
+};
+
+const RULE_MESSAGES: Record<string, string> = {
+    WORDS: "contains words that are not allowed on RodaAppi (insults, swear words or advertising)",
+    LINKS: "contains too many links (the description may have 2, the address none)",
+    CONTACT_IN_TITLE: "must not contain links, e-mail addresses or phone numbers. Please put them in the description",
+    SHOUTING: "is written almost only in capital letters",
+    REPEATED_CHARACTERS: "repeats the same character too often",
+};
+
 function errorMessage(error: unknown): string {
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+    if (status === 422) {
+        const data = axios.isAxiosError(error) ? error.response?.data as { field?: string, rule?: string } | undefined : undefined;
+        const field = FIELD_NAMES[data?.field ?? ""] ?? "text";
+        const rule = RULE_MESSAGES[data?.rule ?? ""] ?? "is not allowed";
+        return `The ${field} ${rule}.`;
+    }
+    if (status === 403) return "Please choose your name first (account menu at the top right).";
     if (status === 400) return "The server did not accept this event. Please check the days, the time and the picture.";
     if (status === 401) return "You are not logged in any more. Please log in again.";
     if (status === 404) return "This event does not exist any more.";
