@@ -104,12 +104,18 @@ export default function NotificationBell() {
                     ) : (
                         <ul className="max-h-80 overflow-y-auto no-scrollbar">
                             {notes.map(note => {
-                                const changed = note.type === "EVENT_CHANGED";
+                                // geändert oder ausgeblendet: das Event gibt es noch, Tippen öffnet es
+                                const changed = note.type === "EVENT_CHANGED" || note.type === "EVENT_HIDDEN";
+                                const message = note.type === "EVENT_HIDDEN"
+                                    ? " was hidden because several people reported it. Edit it to make it visible again."
+                                    : note.type === "EVENT_CHANGED"
+                                        ? " was changed. Tap to see the event."
+                                        : " was cancelled and removed from your bookmarks.";
                                 const text = (
                                     <>
                                         <span className={"mr-2 inline-block h-2 w-2 rounded-full " + (note.read ? "bg-transparent" : "bg-amber-500")}/>
                                         <span className="font-semibold text-white">{note.eventTitle}</span>
-                                        {changed ? " was changed. Tap to see the event." : " was cancelled and removed from your bookmarks."}
+                                        {message}
                                         <span className="block pl-4 text-xs text-zinc-400">{formatAgo(note.createdAt)}</span>
                                     </>
                                 );

@@ -48,7 +48,7 @@ class CapoEventServiceTest {
     private final EventImageService images = Mockito.mock(EventImageService.class);
     private final AppUserService users = Mockito.mock(AppUserService.class);
     private final CapoEventService service = new CapoEventService(repo, bookmarkCleanup, notifications, images, users,
-            new ContentChecker(WordFilter.fromResources()), clock);
+            new ContentChecker(WordFilter.fromResources()), Mockito.mock(org.example.backend.repositories.EventReportRepository.class), clock);
 
     private static CapoEventRegDto roda(LocalTime time, LocalDate... dates) {
         return new CapoEventRegDto("Roda", "desc", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, List.of(dates), time, null);
@@ -62,7 +62,7 @@ class CapoEventServiceTest {
         List<LocalDate> list = List.of(dates);
         LocalTime time = LocalTime.of(19, 0);
         return new CapoEvent("ev1", "owner", "Old title", "", "", TestEvents.HAMBURG, CapoEventEnumType.RODA, list, time, null,
-                EventSchedule.expiresAt(CapoEventEnumType.RODA, list, time, null), LocalDateTime.of(2027, 1, 1, 8, 0));
+                EventSchedule.expiresAt(CapoEventEnumType.RODA, list, time, null), LocalDateTime.of(2027, 1, 1, 8, 0), null);
     }
 
     @BeforeEach
@@ -284,7 +284,7 @@ class CapoEventServiceTest {
         when(repo.findById("old")).thenReturn(Optional.of(existing(TODAY.minusDays(5)).withId("old")));
         when(repo.findById("ev1")).thenReturn(Optional.of(existing(TODAY.plusDays(1))));
 
-        assertNull(service.getById("old"));
-        assertEquals("ev1", service.getById("ev1").id());
+        assertNull(service.getById("old", null));
+        assertEquals("ev1", service.getById("ev1", null).id());
     }
 }

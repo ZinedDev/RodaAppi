@@ -31,6 +31,8 @@ export type CapoEvent = {
     nextDate: string | null,
     // true: all dates are over; shown greyed out until the server removes the event
     over: boolean,
+    // true: hidden after several reports; only its creator still sees it
+    hidden: boolean,
     createdAt: string | null
 }
 
@@ -68,7 +70,7 @@ export type EventLimits = {
     maxWorkshops: number
 }
 
-export type NotificationType = "EVENT_CHANGED" | "EVENT_DELETED";
+export type NotificationType = "EVENT_CHANGED" | "EVENT_DELETED" | "EVENT_HIDDEN";
 
 export type AppNotification = {
     id: string,

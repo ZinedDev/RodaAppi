@@ -10,6 +10,8 @@ import org.example.backend.services.ActiveLimitExceededException;
 import org.example.backend.moderation.ContentRejectedException;
 import org.example.backend.services.AppUserService;
 import org.example.backend.services.CapoEventService;
+import org.example.backend.services.ReportService;
+import org.example.backend.dto.ReportDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,10 +28,12 @@ public class CapoEventController {
 
     private final CapoEventService capoEventService;
     private final AppUserService appUserService;
+    private final ReportService reportService;
 
-    public CapoEventController(CapoEventService capoEventService, AppUserService appUserService) {
+    public CapoEventController(CapoEventService capoEventService, AppUserService appUserService, ReportService reportService) {
         this.capoEventService = capoEventService;
         this.appUserService = appUserService;
+        this.reportService = reportService;
     }
 
     // ein Text verstößt gegen die Regeln (Schimpfwörter, Spam): 422 mit Feld und Regel, damit das Formular es anzeigen kann
@@ -64,7 +68,7 @@ public class CapoEventController {
     @GetMapping("/{id}")
     public ResponseEntity<CapoEventDto> getById(@AuthenticationPrincipal OAuth2User principal, @PathVariable String id) {
 
-        CapoEvent foundEvent = capoEventService.getById(id);
+        CapoEvent foundEvent = capoEventService.getById(id, CurrentUser.idOrNull(principal));
         if (foundEvent == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
@@ -127,6 +131,28 @@ public class CapoEventController {
         catch (NoSuchElementException _) {
             // auch wenn das Event existiert, aber jemand anderem gehört
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+    }
+
+    /**
+     * Ein fremdes Event melden (Melden-Knopf), Body: {"reason": "OFFENSIVE_TEXT" | "OFFENSIVE_PICTURE" | "SPAM" | "NOT_CAPOEIRA" | "OTHER"}.
+     * 204: gemeldet (oder schon früher gemeldet), 400: eigenes Event oder kein Grund, 404: gibt es nicht, 429: zu viele Meldungen heute.
+     */
+    @PostMapping("/{eventId}/report")
+    public ResponseEntity<Void> report(@AuthenticationPrincipal OAuth2User principal, @PathVariable String eventId, @RequestBody ReportDto dto) {
+        String userId = CurrentUser.idOrNull(principal);
+        if (userId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            reportService.report(userId, eventId, dto == null ? null : dto.reason());
+            return ResponseEntity.noContent().build();
+        } catch (NoSuchElementException _) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        } catch (IllegalArgumentException _) {
+            return ResponseEntity.badRequest().build();
+        } catch (ReportService.TooManyReportsException _) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
     }
 

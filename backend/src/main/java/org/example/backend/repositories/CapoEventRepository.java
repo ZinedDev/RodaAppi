@@ -17,5 +17,5 @@ public interface CapoEventRepository extends MongoRepository<CapoEvent, String> 
     Optional<CapoEvent> findByIdAndCreatorId(String id, String creatorId);
 
     // Events, die noch nicht abgelaufen sind, seitenweise
-    List<CapoEvent> findAllByExpiresAtAfter(LocalDateTime now, Pageable page);
+    List<CapoEvent> findAllByExpiresAtAfterAndHiddenAtIsNull(LocalDateTime now, Pageable page);
 }

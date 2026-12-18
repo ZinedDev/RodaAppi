@@ -58,6 +58,9 @@ public class CapoEventFilterService {
 
         if (wantsDashboard) {
             query.addCriteria(Criteria.where("creatorId").is(currentUserId));
+        } else {
+            // nach Meldungen ausgeblendete Events sieht nur die eigene Person in "meine Events"
+            query.addCriteria(Criteria.where("hiddenAt").is(null));
         }
 
         if (wantsBookmarks) {

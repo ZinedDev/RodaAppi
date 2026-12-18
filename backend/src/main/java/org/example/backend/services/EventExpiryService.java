@@ -2,6 +2,7 @@ package org.example.backend.services;
 
 import org.example.backend.models.CapoEvent;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.repositories.EventReportRepository;
 import org.example.backend.repositories.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,16 +37,18 @@ public class EventExpiryService {
     private final NotificationRepository notificationRepo;
     private final EventImageService imageService;
     private final MongoTemplate mongoTemplate;
+    private final EventReportRepository reportRepo;
     private final Clock clock;
 
     public EventExpiryService(CapoEventRepository capoEventRepo, BookmarkCleanupService bookmarkCleanupService,
                               NotificationRepository notificationRepo, EventImageService imageService,
-                              MongoTemplate mongoTemplate, Clock clock) {
+                              MongoTemplate mongoTemplate, EventReportRepository reportRepo, Clock clock) {
         this.imageService = imageService;
         this.capoEventRepo = capoEventRepo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationRepo = notificationRepo;
         this.mongoTemplate = mongoTemplate;
+        this.reportRepo = reportRepo;
         this.clock = clock;
     }
 
@@ -78,6 +81,7 @@ public class EventExpiryService {
             }
             capoEventRepo.deleteAllById(ids);
             bookmarkCleanupService.removeEventIdsFromAllBookmarkLists(ids);
+            reportRepo.deleteAllByEventIdIn(ids);
             if (ids.size() < BATCH_SIZE) {
                 return;
             }

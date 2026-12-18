@@ -75,6 +75,16 @@ public class NotificationService {
         }
     }
 
+    // Hinweis an die Person, die das Event angelegt hat (z. B. ausgeblendet nach Meldungen)
+    public void notifyCreator(CapoEvent event, NotificationType type) {
+        if (event.creatorId() == null) {
+            return;
+        }
+        notificationRepo.save(new Notification(UUID.randomUUID().toString(), event.creatorId(), type, event.id(),
+                event.eventTitle(), LocalDateTime.now(clock), false));
+        keepNewest(event.creatorId());
+    }
+
     public List<Notification> getForUser(String userId) {
         return notificationRepo.findTop50ByUserIdOrderByCreatedAtDesc(userId);
     }

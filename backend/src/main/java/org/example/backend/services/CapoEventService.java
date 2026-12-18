@@ -8,6 +8,7 @@ import org.example.backend.enums.NotificationType;
 import org.example.backend.models.CapoEvent;
 import org.example.backend.moderation.ContentChecker;
 import org.example.backend.repositories.CapoEventRepository;
+import org.example.backend.repositories.EventReportRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class CapoEventService {
     private final EventImageService imageService;
     private final AppUserService appUserService;
     private final ContentChecker contentChecker;
+    private final EventReportRepository reportRepo;
     private final Clock clock;
 
     // Sperren pro Person, damit parallele Anfragen das Limit nicht überspringen
@@ -53,13 +55,15 @@ public class CapoEventService {
 
     public CapoEventService(CapoEventRepository repo, BookmarkCleanupService bookmarkCleanupService,
                             NotificationService notificationService, EventImageService imageService,
-                            AppUserService appUserService, ContentChecker contentChecker, Clock clock) {
+                            AppUserService appUserService, ContentChecker contentChecker,
+                            EventReportRepository reportRepo, Clock clock) {
         this.capoEventRepo = repo;
         this.bookmarkCleanupService = bookmarkCleanupService;
         this.notificationService = notificationService;
         this.imageService = imageService;
         this.appUserService = appUserService;
         this.contentChecker = contentChecker;
+        this.reportRepo = reportRepo;
         this.clock = clock;
     }
 
@@ -95,13 +99,17 @@ public class CapoEventService {
     public List<CapoEvent> getPage(int page, int size) {
         int safeSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         int safePage = Math.clamp(page, 0, 10_000);
-        return capoEventRepo.findAllByExpiresAtAfter(now(),
+        return capoEventRepo.findAllByExpiresAtAfterAndHiddenAtIsNull(now(),
                 PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("_id"))));
     }
 
-    public CapoEvent getById(String id) {
+    // ausgeblendete Events sieht nur die Person, die sie angelegt hat
+    public CapoEvent getById(String id, String viewerId) {
         LocalDateTime now = now();
-        return capoEventRepo.findById(id).filter(event -> event.expiresAt().isAfter(now)).orElse(null);
+        return capoEventRepo.findById(id)
+                .filter(event -> event.expiresAt().isAfter(now))
+                .filter(event -> event.hiddenAt() == null || event.creatorId().equals(viewerId))
+                .orElse(null);
     }
 
     /**
@@ -213,7 +221,7 @@ public class CapoEventService {
                 createId(), userId,
                 regDto.eventTitle(), regDto.eventDescription(), regDto.thumbnail(), regDto.locationData(),
                 regDto.eventType(), schedule.dates(), schedule.startTime(), schedule.endDate(), schedule.expiresAt(),
-                now);
+                now, null);
 
         // Ein Event, das beim Anlegen schon vorbei ist, würde nicht zum Limit zählen
         // und könnte danach per Bearbeiten in die Zukunft verlegt werden. Darum gar nicht erst annehmen.
@@ -253,7 +261,9 @@ public class CapoEventService {
                     .withDates(schedule.dates())
                     .withStartTime(schedule.startTime())
                     .withEndDate(schedule.endDate())
-                    .withExpiresAt(schedule.expiresAt());
+                    .withExpiresAt(schedule.expiresAt())
+                    // nach Meldungen ausgeblendet: die überarbeitete Fassung ist geprüft und wieder sichtbar
+                    .withHiddenAt(null);
 
             // Limit bei jeder Änderung prüfen, nach der das Event (wieder) läuft, nicht nur beim Typ-Wechsel.
             // Sonst ließe sich ein beendetes Event per Bearbeiten wiederbeleben, ohne dass das Limit greift.
@@ -261,6 +271,10 @@ public class CapoEventService {
                 checkActiveLimit(userId, regDto.eventType(), existing.id());
             }
 
+            if (existing.hiddenAt() != null) {
+                // überarbeitet: alte Meldungen verfallen, für erneutes Ausblenden braucht es neue
+                reportRepo.deleteAllByEventIdIn(List.of(existing.id()));
+            }
             return capoEventRepo.save(changed);
         });
 
@@ -276,6 +290,7 @@ public class CapoEventService {
 
         notificationService.notifyBookmarkers(existing, NotificationType.EVENT_DELETED);
         capoEventRepo.deleteById(existing.id());
+        reportRepo.deleteAllByEventIdIn(List.of(existing.id()));
         bookmarkCleanupService.removeEventIdsFromAllBookmarkLists(List.of(existing.id()));
     }
 }

@@ -36,13 +36,13 @@ public final class TestEvents {
         List<LocalDate> sorted = Arrays.stream(dates).sorted().toList();
         LocalTime time = LocalTime.of(19, 0);
         return new CapoEvent(id, creatorId, title, "desc", "", HAMBURG, CapoEventEnumType.RODA,
-                sorted, time, null, EventSchedule.expiresAt(CapoEventEnumType.RODA, sorted, time, null), now());
+                sorted, time, null, EventSchedule.expiresAt(CapoEventEnumType.RODA, sorted, time, null), now(), null);
     }
 
     public static CapoEvent workshop(String id, String creatorId, String title, LocalDate start, LocalDate end) {
         List<LocalDate> dates = List.of(start);
         return new CapoEvent(id, creatorId, title, "desc", "", HAMBURG, CapoEventEnumType.WORKSHOP,
-                dates, null, end, EventSchedule.expiresAt(CapoEventEnumType.WORKSHOP, dates, null, end), now());
+                dates, null, end, EventSchedule.expiresAt(CapoEventEnumType.WORKSHOP, dates, null, end), now(), null);
     }
 
     // JSON, wie es das Formular schickt; userId/userName sind absichtlich falsch und müssen ignoriert werden

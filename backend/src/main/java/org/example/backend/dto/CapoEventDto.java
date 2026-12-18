@@ -30,6 +30,8 @@ public record CapoEventDto(
         LocalDate nextDate,
         // true: alle Termine sind vorbei; das Event wird nur noch ausgegraut gezeigt und bald gelöscht
         boolean over,
+        // true: nach mehreren Meldungen ausgeblendet; nur die Person, die es angelegt hat, bekommt es dann noch zu sehen
+        boolean hidden,
         LocalDateTime createdAt) {
 
     // viewerId: ID der eingeloggten Person aus dem Login, oder null für Besucher ohne Login
@@ -39,6 +41,6 @@ public record CapoEventDto(
                 event.id(), ownedByMe, creatorName, event.eventTitle(), event.eventDescription(),
                 event.thumbnail(), event.locationData(), event.eventType(),
                 EventSchedule.remainingDates(event, now), event.startTime(), event.endDate(),
-                EventSchedule.nextDate(event, now), EventSchedule.isOver(event, now), event.createdAt());
+                EventSchedule.nextDate(event, now), EventSchedule.isOver(event, now), event.hiddenAt() != null, event.createdAt());
     }
 }

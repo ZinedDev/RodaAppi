@@ -4,7 +4,9 @@ import {formatDayShort, formatEventWhen} from "../utility/Helpers.ts";
 import {useAuth} from "../context/AuthContext.ts";
 import {useEvents} from "../context/EventContext.ts";
 import IconButton from "./buttons/IconButton.tsx";
-import {BookmarkFillIcon, BookmarkLineIcon, DeleteBinLineIcon} from "../assets/Icons.tsx";
+import {BookmarkFillIcon, BookmarkLineIcon, DeleteBinLineIcon, FlagLineIcon} from "../assets/Icons.tsx";
+import ReportModal from "./modals/ReportModal.tsx";
+import {useState} from "react";
 import EditLineIcon from "remixicon-react/EditLineIcon";
 import "tailwindcss";
 
@@ -18,6 +20,7 @@ type EventPageProps = {
 export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: Readonly<EventPageProps>) {
     const { user } = useAuth();
     const { bookmarkedSet, toggleBookmark } = useEvents();
+    const [reporting, setReporting] = useState(false);
 
     const isLoggedIn = !!user;
     const eventIsValid = capoEvent !== undefined && capoEvent !== null;
@@ -68,6 +71,20 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                                 className={`max-sm:scale-75 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-700/25 bg-black/80 text-amber-400`}
                             />
                         )}
+                        {isLoggedIn && !bIsCreatedByUser && (
+                            <IconButton
+                                buttonId={"reportButton"}
+                                title={"Report"}
+                                icon={FlagLineIcon}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setReporting(true);
+                                }}
+                                className={`max-sm:scale-75 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-neutral-700/25 bg-black/80 text-amber-400`}
+                            />
+                        )}
+                        {reporting && <ReportModal eventId={capoEvent.id} onClose={() => setReporting(false)}/>}
                         {bIsCreatedByUser && (
                             <IconButton
                                 buttonId={"editButton"}
@@ -120,6 +137,12 @@ export default function EventDetailsCard({bOpen, capoEvent, onEdit, onDelete}: R
                 </div>
             </header>
             <section className="details__grid">
+                {bIsCreatedByUser && capoEvent.hidden && (
+                    <p role="status" className="rounded-lg border border-red-400 px-3 py-2 text-sm text-red-300">
+                        This event is hidden because several people reported it. Only you can see it.
+                        Edit it to fix the problem and make it visible again.
+                    </p>
+                )}
                 {isSeries && (
                     <fieldset className="details__fieldset">
                         <legend className="details__legend">all dates ({capoEvent.dates.length})</legend>

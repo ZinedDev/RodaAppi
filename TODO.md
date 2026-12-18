@@ -20,7 +20,11 @@ Erledigt am 18.12.2026: Titel, Beschreibung und Adress-Texte werden beim Anlegen
 in der Beschreibung, Großbuchstaben, Zeichen-Wiederholungen).
 - [ ] Bilder werden noch nicht geprüft. Die KI-Prüfung (z. B. Claude Haiku, braucht API-Schlüssel und
       Hinweis in den Datenschutzhinweisen) wurde vorerst nicht gewählt.
-- [ ] Idee: "Melden"-Knopf bei Events, damit Nutzer Anstößiges melden können, was die Listen nicht erkennen.
+- [x] "Melden"-Knopf bei Events: Angemeldete Nutzer können fremde Events melden (Grund wählen).
+      Nach 3 Meldungen von verschiedenen Personen wird das Event ausgeblendet, der Ersteller bekommt
+      eine Benachrichtigung. Bearbeitet er das Event, ist es wieder sichtbar. Höchstens 20 Meldungen pro Tag und Person.
+- [ ] Es gibt noch keine Admin-Ansicht für Meldungen (ansehen, endgültig löschen, Nutzer sperren).
+      Drei Konten könnten zusammen ein harmloses Event ausblenden.
 
 ## Hosting und Prüfungen
 

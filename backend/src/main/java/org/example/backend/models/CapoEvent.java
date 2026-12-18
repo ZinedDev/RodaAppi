@@ -32,6 +32,8 @@ public record CapoEvent(
         LocalDate endDate,
         // ab diesem Zeitpunkt wird das Event gelöscht (letzter Termin vorbei + 24 Stunden)
         LocalDateTime expiresAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        // gesetzt, wenn das Event nach mehreren Meldungen ausgeblendet wurde (siehe ReportService)
+        LocalDateTime hiddenAt
 ) {
 }

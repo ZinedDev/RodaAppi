@@ -7,7 +7,8 @@ import {
     RiDashboardLine, RiDashboardFill,
     RiBookmarkLine, RiBookmarkFill,
     RiDeleteBinLine, RiDeleteBinFill,
-    RiSettingsLine, RiSettingsFill } from "react-icons/ri";
+    RiSettingsLine, RiSettingsFill,
+    RiFlagLine } from "react-icons/ri";
 
 export const SunIcon = SunFoggyFillIcon
 export const MoonIcon = MoonFoggyFillIcon
@@ -24,3 +25,4 @@ export const DeleteBinLineIcon = RiDeleteBinLine
 export const DeleteBinFillIcon = RiDeleteBinFill
 export const SettingsLineIcon = RiSettingsLine
 export const SettingsFillIcon = RiSettingsFill
+export const FlagLineIcon = RiFlagLine

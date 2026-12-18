@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/auth/username").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/capoevent").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/capoevent/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/capoevent/*/report").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/capoevent/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/images").authenticated()
                         .requestMatchers("/api/bookmarks", "/api/bookmarks/**").authenticated()

@@ -8,7 +8,7 @@ import {addDays, toDay} from "../utility/Helpers.ts";
 
 // wie im Backend: ein Event mit Terminliste; "dates" enthält hier alle Termine, auch schon vergangene
 // wie im Backend gespeichert: mit Ersteller; nach außen geht nur ownedByMe
-type DemoEvent = Omit<CapoEvent, "nextDate" | "over" | "ownedByMe" | "creatorName"> & { creatorId: string; creatorName: string };
+type DemoEvent = Omit<CapoEvent, "nextDate" | "over" | "ownedByMe" | "creatorName" | "hidden"> & { creatorId: string; creatorName: string };
 type GeoCountry = { isoCode: string; states: { name: string; isoCode: string; cities: string[] }[] };
 
 const DEMO_USER: {id: string, username: string | null} = {id: "demo-user", username: "Demo"};
@@ -67,6 +67,7 @@ function toDto(event: DemoEvent): CapoEvent {
         locationData: event.locationData, eventType: event.eventType, startTime: event.startTime, endDate: event.endDate,
         createdAt: event.createdAt,
         ownedByMe: event.creatorId === DEMO_USER.id,
+        hidden: false,
         creatorName: event.creatorId === DEMO_USER.id ? DEMO_USER.username : event.creatorName,
         dates: remainingDates(event, now),
         nextDate: event.dates.find(day => overAt(event, day) > now) ?? last,
@@ -344,6 +345,12 @@ async function route(method: string, path: string, params: Record<string, string
         if (method === "get" && a === "limits") {
             requireLogin();
             return [200, {rodas: countActive("RODA"), maxRodas: MAX_ACTIVE.RODA, workshops: countActive("WORKSHOP"), maxWorkshops: MAX_ACTIVE.WORKSHOP}];
+        }
+        if (method === "post" && b === "report") {
+            // die Vorschau nimmt die Meldung nur entgegen; im echten Backend wird ein Event nach 3 Meldungen ausgeblendet
+            requireLogin();
+            if (!events.some(e => e.id === a && e.creatorId !== DEMO_USER.id)) throw new HttpError(404);
+            return [204, null];
         }
         if (a === "filters" && b === "search") return [200, search((body ?? {}) as CapoEventFilterDto)];
         if (method === "get" && !a) return [200, events.map(toDto)];
